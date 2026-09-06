@@ -27,7 +27,11 @@ import (
 
 func newCredentialStoreInMemoryForTest(t *testing.T) creds.Store {
 	t.Helper()
-	store, err := creds.NewInMem(testCollectorCertConfig(t))
+	collectorConfig := testCollectorCertConfig(t)
+	store, err := creds.NewInMem(config.CertConfig{
+		Collectors: collectorConfig,
+		Server:     config.ServerCertConfig{CaCertFile: collectorConfig.CaCertFile},
+	})
 	require.NoError(t, err)
 	return store
 }
@@ -236,5 +240,44 @@ func testCollectorCertConfig(t *testing.T) config.CollectorCertConfig {
 		CaKeyFile:   keyFile,
 		ValidFor:    24 * time.Hour,
 		RenewBefore: time.Hour,
+	}
+}
+
+func TestServerCABundle(t *testing.T) {
+	collectorConfig := testCollectorCertConfig(t)
+	certificate, err := os.ReadFile(collectorConfig.CaCertFile)
+	require.NoError(t, err)
+	privateKey, err := os.ReadFile(collectorConfig.CaKeyFile)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name      string
+		bundle    []byte
+		wantError bool
+	}{
+		{name: "certificate", bundle: certificate},
+		{name: "bundle with whitespace", bundle: []byte("\n" + string(certificate) + "\n" + string(certificate) + "\n")},
+		{name: "combined private key", bundle: []byte(string(certificate) + string(privateKey)), wantError: true},
+		{name: "empty", wantError: true},
+		{name: "invalid certificate", bundle: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("invalid")}), wantError: true},
+		{name: "trailing data", bundle: []byte(string(certificate) + "invalid"), wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bundlePath := filepath.Join(t.TempDir(), "server-ca.pem")
+			require.NoError(t, os.WriteFile(bundlePath, tc.bundle, 0o600))
+			store, err := creds.NewInMem(config.CertConfig{
+				Collectors: collectorConfig,
+				Server:     config.ServerCertConfig{CaCertFile: bundlePath},
+			})
+			if tc.wantError {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			got := store.ServerCA()
+			require.Equal(t, tc.bundle, got)
+			got[0] = 'X'
+			require.Equal(t, tc.bundle, store.ServerCA())
+		})
 	}
 }

@@ -78,7 +78,7 @@ func BuildRootCommand() *cobra.Command {
 		},
 		Version: version.FullVersion(),
 	}
-	cmd.Flags().StringVarP(&configFilePath, "config", "f", "", "path to config file")
+	cmd.Flags().StringVarP(&configFilePath, "config", "c", "", "path to config file")
 	return cmd
 }
 

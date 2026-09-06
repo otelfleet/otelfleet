@@ -134,7 +134,7 @@ func (s *Server) start(ctx context.Context) error {
 			Certificates: []tls.Certificate{cert},
 		}
 
-		s.credentialStore, err = creds.NewInMem(s.certConfig.Collectors)
+		s.credentialStore, err = creds.NewInMem(*s.certConfig)
 		if err != nil {
 			return fmt.Errorf("initialize collector credential store: %w", err)
 		}

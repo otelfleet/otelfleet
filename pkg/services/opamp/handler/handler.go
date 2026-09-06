@@ -225,9 +225,11 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 	logger := logutil.FromContext(ctx)
 	resp := &protobufs.ConnectionSettingsOffers{}
 	scheme := "http"
-	var certificate *protobufs.TLSCertificate
+	var tlsCertificate *protobufs.TLSCertificate
+	var serverCA []byte
 	if s.credentials != nil {
 		scheme = "https"
+		serverCA = s.credentials.ServerCA()
 		credential, err := s.credentials.Get(ctx, *s.instanceUID)
 		if grpcutil.IsErrorNotFound(err) {
 			credential, err = s.credentials.Issue(ctx, *s.instanceUID)
@@ -235,7 +237,13 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 		if err != nil {
 			return nil, err
 		}
-		certificate = credential.TLSCertificate(s.agentCA)
+		tlsCertificate = credential.TLSCertificate(s.agentCA)
+	}
+
+	connSettings := &protobufs.TLSConnectionSettings{
+		CaPemContents:            string(serverCA),
+		IncludeSystemCaCertsPool: false,
+		MinVersion:               "1.2",
 	}
 
 	if message.Capabilities&uint64(protobufs.AgentCapabilities_AgentCapabilities_ReportsOwnLogs) != 0 {
@@ -247,7 +255,8 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 		logger.With("supplied-addr", logsAddr.String()).Debug("agent supports reporting own logs")
 		resp.OwnLogs = &protobufs.TelemetryConnectionSettings{
 			DestinationEndpoint: logsAddr.String(),
-			Certificate:         certificate,
+			Certificate:         tlsCertificate,
+			Tls:                 connSettings,
 		}
 	}
 	if message.Capabilities&uint64(protobufs.AgentCapabilities_AgentCapabilities_ReportsOwnMetrics) != 0 {
@@ -259,7 +268,8 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 		logger.With("supplied-addr", metricsAddr.String()).Debug("agent supports reporting own metrics")
 		resp.OwnMetrics = &protobufs.TelemetryConnectionSettings{
 			DestinationEndpoint: metricsAddr.String(),
-			Certificate:         certificate,
+			Certificate:         tlsCertificate,
+			Tls:                 connSettings,
 		}
 	}
 	if message.Capabilities&uint64(protobufs.AgentCapabilities_AgentCapabilities_ReportsOwnTraces) != 0 {
@@ -271,7 +281,8 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 		logger.With("supplied-addr", traceAddr.String()).Debug("agent supports reporting own tracess")
 		resp.OwnTraces = &protobufs.TelemetryConnectionSettings{
 			DestinationEndpoint: traceAddr.String(),
-			Certificate:         certificate,
+			Certificate:         tlsCertificate,
+			Tls:                 connSettings,
 		}
 	}
 

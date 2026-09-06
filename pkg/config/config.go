@@ -152,11 +152,13 @@ func (c *CertConfig) Validate() error {
 type ServerCertConfig struct {
 	CertFile string `yaml:"cert_file"`
 	KeyFile  string `yaml:"key_file"`
+	// CaCertFile supplies the required public server trust roots to agents.
+	CaCertFile string `yaml:"ca_cert_file"`
 }
 
 func (c *ServerCertConfig) Validate() error {
-	if c.CertFile == "" || c.KeyFile == "" {
-		return errors.New("server certificate and key are required")
+	if c.CertFile == "" || c.KeyFile == "" || c.CaCertFile == "" {
+		return errors.New("server certificate, key, and CA certificate are required")
 	}
 	return nil
 }
