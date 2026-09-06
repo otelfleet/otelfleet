@@ -9,9 +9,11 @@ import (
 	"github.com/grafana/dskit/middleware"
 	"github.com/grafana/dskit/modules"
 	"github.com/grafana/dskit/services"
+	authv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
 	eventv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
+	"github.com/otelfleet/otelfleet/pkg/auth/oidc"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/services/authorization"
@@ -73,6 +75,7 @@ func (o *OtelFleet) setupModuleManager() error {
 	mm := modules.NewManager(o.serverConf.Log)
 	mm.RegisterModule(su.All.Str(), nil)
 	mm.RegisterModule(su.Gateway.Str(), nil)
+	mm.RegisterModule(su.Authorization.Str(), nil)
 	o.mm = mm
 
 	o.RegisterModuleInvisible(su.Storage, func() (services.Service, error) {
@@ -95,11 +98,25 @@ func (o *OtelFleet) setupModuleManager() error {
 		return storeSvc, nil
 	})
 
-	o.RegisterModule(su.Auth, func() (services.Service, error) {
+	o.RegisterModule(su.Authenticate, func() (services.Service, error) {
+		var p *oidc.Provider
+		var err error
+		if o.cfg.Oauth != nil {
+			p, err = oidc.NewProvider(context.TODO(), o.cfg.Oauth, object.NewKeyValueAdapter[*authv1alpha1.User](o.store.Schema()))
+		}
+		if err != nil {
+			return nil, err
+		}
+		authSvc := authorization.NewAuthService(p)
+		return authSvc, nil
+	})
+
+	o.RegisterModule(su.ApiToken, func() (services.Service, error) {
 		bootstrapSvc := authorization.NewBootstrapServer(
 			nil, // TODO: privateKey for secure bootstrap
 			o.tokenStore,
 		)
+
 		// TODO : auth should be part of the auth service, currently it's in memory / hacky
 		o.autenticator = authenticator.NewNoop()
 		return bootstrapSvc, nil
@@ -196,18 +213,18 @@ func (o *OtelFleet) setupModuleManager() error {
 			su.Gateway, su.UI,
 		},
 		su.Gateway: {
-			su.Auth, su.OpAmp, su.DeploymentManager, su.OTLP, su.Resource, su.Events, su.LSP,
+			su.Authorization, su.OpAmp, su.DeploymentManager, su.OTLP, su.Resource, su.Events, su.LSP,
 		},
-		su.ServerService: {},
-
+		su.ServerService:     {},
+		su.Authorization:     {su.Authenticate, su.ApiToken, su.ServerService},
+		su.Authenticate:      {su.ServerService, su.Storage},
 		su.Storage:           {su.ServerService},
 		su.DeploymentManager: {su.ServerService, su.Storage, su.OpAmp},
-		su.OpAmp:             {su.Auth, su.ServerService, su.Storage},
-		su.Auth:              {su.ServerService, su.Storage},
+		su.OpAmp:             {su.Authorization, su.ServerService, su.Storage},
 		su.Events:            {su.ServerService, su.Storage},
 		su.Resource:          {su.ServerService, su.Storage},
-		su.UI:                {su.ServerService},
-		su.OTLP:              {su.Auth, su.ServerService},
+		su.UI:                {su.ServerService, su.Authenticate},
+		su.OTLP:              {su.Authorization, su.ServerService},
 		su.LSP:               {su.ServerService},
 	}
 

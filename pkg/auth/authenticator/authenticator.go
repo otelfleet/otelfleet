@@ -34,7 +34,7 @@ func NewNoop() Authenticator {
 }
 
 func (n *noopAuthenticator) AuthenticateRequest(ctx context.Context, r *http.Request) (Connection, error) {
-	ctx, span := traceutil.Continue(ctx, serviceutil.Auth.Name(), "authenticator.AuthenticateRequest", trace.WithAttributes(
+	ctx, span := traceutil.Continue(ctx, serviceutil.Authorization.Name(), "authenticator.AuthenticateRequest", trace.WithAttributes(
 		attribute.String("AuthMethod", string(AuthMethodNone)),
 	))
 	defer span.End()

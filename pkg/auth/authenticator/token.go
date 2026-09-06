@@ -29,7 +29,7 @@ func (a *tokenAuthenticator) AuthenticateRequest(
 	req *http.Request,
 ) (Connection, error) {
 	ctx, span := traceutil.Continue(
-		ctx, serviceutil.Auth.Name(), "authenticator.AuthenticateRequest",
+		ctx, serviceutil.Authorization.Name(), "authenticator.AuthenticateRequest",
 		trace.WithAttributes(
 			attribute.String("AuthMethod", string(AuthMethodMTLS)),
 		),

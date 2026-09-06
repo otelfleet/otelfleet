@@ -14,16 +14,19 @@ import (
 )
 
 type Config struct {
-	LogConfig         *LogConfig     `yaml:"log,omitempty"`
-	Services          []string       `yaml:"services"`
-	HttpListenAddr    string         `yaml:"http_listen_addr"`
-	HttpListenNetwork string         `yaml:"http_listen_network"`
-	GRPCListenAddr    string         `yaml:"grpc_listen_addr"`
-	Certificates      *CertConfig    `yaml:"certs,omitempty"`
-	StorageConfig     *StorageConfig `yaml:"storage,omitempty"`
-	UI                *UIConfig      `yaml:"ui,omitempty"`
-	OTLP              *OTLPConfig    `yaml:"otlp,omitempty"`
-	LSP               *LSPConfig     `yaml:"lsp,omitempty"`
+	LogConfig      *LogConfig `yaml:"log,omitempty"`
+	Services       []string   `yaml:"services"`
+	HttpListenAddr string     `yaml:"http_listen_addr"`
+	// Public endpoint for API entrypoints. Collectors, UI and oauth flows go through this address.
+	GatewayAdvertiseAddr string         `yaml:"gateway_advertise_addr"`
+	HttpListenNetwork    string         `yaml:"http_listen_network"`
+	GRPCListenAddr       string         `yaml:"grpc_listen_addr"`
+	Certificates         *CertConfig    `yaml:"certs,omitempty"`
+	StorageConfig        *StorageConfig `yaml:"storage,omitempty"`
+	UI                   *UIConfig      `yaml:"ui,omitempty"`
+	OTLP                 *OTLPConfig    `yaml:"otlp,omitempty"`
+	LSP                  *LSPConfig     `yaml:"lsp,omitempty"`
+	Oauth                *OauthConfig   `yaml:"oauth,omitempty"`
 }
 
 // Sanitize sets sane required defaults if none are present
@@ -43,6 +46,9 @@ func (c *Config) Sanitize() {
 	}
 	if c.GRPCListenAddr == "" {
 		c.GRPCListenAddr = "0.0.0.0:16586"
+	}
+	if c.GatewayAdvertiseAddr == "" {
+		c.GatewayAdvertiseAddr = c.HttpListenAddr
 	}
 	if len(c.Services) == 0 {
 		c.Services = []string{"all"}
@@ -66,7 +72,10 @@ func (c *Config) Sanitize() {
 
 	c.UI.Sanitize()
 	c.LSP.Sanitize()
-	c.OTLP.Sanitize()
+	c.OTLP.Sanitize(c.GatewayAdvertiseAddr)
+	if c.Oauth != nil {
+		c.Oauth.Sanitize(c.GatewayAdvertiseAddr)
+	}
 }
 
 func (c *Config) SetupLogger() *slog.Logger {
@@ -98,6 +107,11 @@ func (c *Config) Validate() error {
 	}
 	if c.Certificates != nil {
 		if err := c.Certificates.Validate(); err != nil {
+			return err
+		}
+	}
+	if c.Oauth != nil {
+		if err := c.Oauth.Validate(); err != nil {
 			return err
 		}
 	}
@@ -264,12 +278,12 @@ type OTLPConfig struct {
 	TraceAPIPath   string `yaml:"trace_api_path"`
 }
 
-func (c *OTLPConfig) Sanitize() {
+func (c *OTLPConfig) Sanitize(gatewayAdvertiseAddress string) {
 	if c.ListenAddr == "" {
 		c.ListenAddr = "127.0.0.1:10200"
 	}
 	if c.AdvertiseAddr == "" {
-		c.AdvertiseAddr = "otelfeet.io"
+		c.AdvertiseAddr = gatewayAdvertiseAddress
 	}
 	if c.BasePath == "" {
 		c.BasePath = "/otlp"
@@ -354,4 +368,67 @@ func (c *LSPConfig) Sanitize() {
 	if c.DefaultDistributionVersion == "" {
 		c.DefaultDistributionVersion = "0.157.0"
 	}
+}
+
+// Options contains the fields required for an OAuth 2.0 (inc. OIDC) auth flow.
+//
+// https://tools.ietf.org/html/rfc6749
+// https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest
+type OauthConfig struct {
+	ProviderName string `yaml:"provider_name"`
+
+	// ProviderURL is the endpoint to look for .well-known/openid-configuration
+	// OAuth2 related endpoints and will be autoconfigured based off this URL
+	ProviderURL string `yaml:"provider_url"`
+
+	// ClientID is the application's ID.
+	ClientID string `yaml:"client_id"`
+	// ClientSecret is the application's secret.
+	ClientSecret string `yaml:"client_secret"`
+
+	// RedirectURL is the URL to redirect users going through
+	// the OAuth flow, after the resource owner's URLs.
+	RedirectURL string
+
+	// Scope specifies optional requested permissions.
+	Scopes []string `yaml:"scopes,omitempty"`
+
+	// RequestParams specifies additional key value pairs query params to add
+	// to the request flow signin url.
+	RequestParams map[string]string `yaml:"request_params,omitempty"`
+
+	// When set validates the audience in access tokens.
+	AccessTokenAllowedAudiences *[]string `yaml:"access_token_allowed_audiences"`
+
+	// When set to true, any existing ID token will always be overwritten
+	// (replaced or cleared) after a successful session refresh.
+	OverwriteIDTokenOnRefresh bool `yaml:"overwrite_id_token_on_refresh"`
+}
+
+func (c *OauthConfig) Sanitize(redirectURL string) {
+	// FIXME: hack. Fix when redesigning a better config system.
+	c.RedirectURL = "https://" + redirectURL + "/auth/callback"
+}
+
+func (c *OauthConfig) Validate() error {
+	if c.ClientID == "" {
+		return errors.New("client_id is required")
+	}
+	if c.ClientSecret == "" {
+		return errors.New("client_secret is required")
+	}
+	if c.ProviderURL == "" {
+		return errors.New("provider_url is required")
+	}
+	if c.ProviderName == "" {
+		return errors.New("provider_name is required")
+	}
+	if c.RedirectURL == "" {
+		return errors.New("redirect_url not set")
+	} else {
+		if _, err := url.Parse(c.RedirectURL); err != nil {
+			return fmt.Errorf("invalid redirect_url : %w", err)
+		}
+	}
+	return nil
 }
