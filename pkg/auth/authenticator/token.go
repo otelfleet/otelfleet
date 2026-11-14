@@ -29,9 +29,9 @@ func (a *tokenAuthenticator) AuthenticateRequest(
 	req *http.Request,
 ) (Connection, error) {
 	ctx, span := traceutil.Continue(
-		ctx, serviceutil.Authorization.Name(), "authenticator.AuthenticateRequest",
+		ctx, "authenticator.AuthenticateRequest", serviceutil.Authorization,
 		trace.WithAttributes(
-			attribute.String("AuthMethod", string(AuthMethodMTLS)),
+			attribute.String("AuthMethod", string(AuthMethodAPIToken)),
 		),
 	)
 	defer span.End()

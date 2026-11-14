@@ -12,6 +12,8 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/router"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -26,12 +28,14 @@ type AgentLabels struct {
 }
 
 type ConfigFilterSyncOptions struct {
-	Logger   *slog.Logger
-	Storage  object.TypeURLStore
-	Interval time.Duration
+	TracerProvider trace.TracerProvider
+	Logger         *slog.Logger
+	Storage        object.TypeURLStore
+	Interval       time.Duration
 }
 
 type ConfigFilterSync struct {
+	tracer trace.Tracer
 	ConfigFilterSyncOptions
 
 	mgr             deployment.Manager
@@ -43,7 +47,11 @@ type ConfigFilterSync struct {
 }
 
 func NewConfigFilterSync(opts ConfigFilterSyncOptions) *ConfigFilterSync {
+	if opts.TracerProvider == nil {
+		opts.TracerProvider = noop.NewTracerProvider()
+	}
 	s := &ConfigFilterSync{
+		tracer:                  opts.TracerProvider.Tracer("github.com/otelfleet/otelfleet/opamp"),
 		ConfigFilterSyncOptions: opts,
 		routerKV:                object.NewKeyValueAdapter[*routev1alpha1.Router](opts.Storage),
 	}
@@ -84,6 +92,8 @@ func (s *ConfigFilterSync) Running(ctx context.Context) error {
 }
 
 func (s *ConfigFilterSync) sync(ctx context.Context) error {
+	ctx, span := s.tracer.Start(ctx, "OpAmp.ConfigFilterSync")
+	defer span.End()
 	pbRouter, err := s.routerKV.Get(ctx, "global")
 	if err != nil {
 		return err

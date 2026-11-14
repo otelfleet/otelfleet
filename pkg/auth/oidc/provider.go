@@ -2,6 +2,7 @@ package oidc
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"maps"
@@ -21,8 +22,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-var defaultScopes = []string{go_oidc.ScopeOpenID, "profile", "email", "offline_access"}
-var defaultAuthCodeOptions = []oauth2.AuthCodeOption{}
+var defaultScopes = []string{go_oidc.ScopeOpenID, "profile", "email", "offline_access", "roles", "groups"}
 
 type Provider struct {
 	provider        *go_oidc.Provider
@@ -43,6 +43,9 @@ func NewProvider(ctx context.Context, cfg *config.OauthConfig, users object.KeyV
 		scopes = defaultScopes
 	} else {
 		scopes = slices.Clone(cfg.Scopes)
+		if !slices.Contains(scopes, go_oidc.ScopeOpenID) {
+			scopes = append(scopes, go_oidc.ScopeOpenID)
+		}
 	}
 	codeOpts := map[string]string{}
 	maps.Copy(codeOpts, cfg.RequestParams)
@@ -61,36 +64,33 @@ func NewProvider(ctx context.Context, cfg *config.OauthConfig, users object.KeyV
 	}, nil
 }
 
-func (p *Provider) SignIn(ctx context.Context, w http.ResponseWriter, r *http.Request, state string) error {
+func (p *Provider) SignIn(ctx context.Context, w http.ResponseWriter, r *http.Request, state, nonce, verifier string) error {
 	ctx, span := traceutil.Continue(ctx, "oidc.SignIn", serviceutil.Authenticate)
 	defer span.End()
-	opts := defaultAuthCodeOptions
+	opts := []oauth2.AuthCodeOption{}
 
 	for k, v := range p.authCodeOptions {
+		switch k {
+		case "state", "nonce", "code_challenge", "code_challenge_method", "redirect_uri", "client_id", "response_type", "response_mode", "scope":
+			continue
+		}
 		opts = append(opts, oauth2.SetAuthURLParam(k, v))
 	}
-	// TODO :
-	// To protect against CSRF attacks, opts should include a PKCE challenge
-	// (S256ChallengeOption). Not all servers support PKCE. An alternative is to
-	// generate a random state parameter and verify it after exchange.
-	// See https://datatracker.ietf.org/doc/html/rfc6749#section-10.12 (predating
-	// PKCE), https://www.oauth.com/oauth2-servers/pkce/ and
-	// https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-09.html#name-cross-site-request-forgery (describing both approaches)
+	opts = append(opts, oauth2.S256ChallengeOption(verifier), go_oidc.Nonce(nonce), oauth2.SetAuthURLParam("response_mode", "query"))
 	signInURL := p.oauthCfg.AuthCodeURL(state, opts...)
 	http.Redirect(w, r, signInURL, http.StatusFound)
 	return nil
-	// for k,v := range p.A
 }
 
-func (p *Provider) Authenticate(ctx context.Context, code string) (*oauth2.Token, error) {
+func (p *Provider) Authenticate(ctx context.Context, code, verifier, nonce string) (*v1alpha1.User, error) {
 	ctx, span := traceutil.Continue(ctx, "oidc.Authenticate", serviceutil.Authenticate)
 	defer span.End()
 
-	return p.authenticate(ctx, code)
+	return p.authenticate(ctx, code, verifier, nonce)
 }
 
-func (p *Provider) authenticate(ctx context.Context, code string) (*oauth2.Token, error) {
-	token, err := exchange(ctx, p.oauthCfg, code)
+func (p *Provider) authenticate(ctx context.Context, code, verifier, nonce string) (*v1alpha1.User, error) {
+	token, err := exchange(ctx, p.oauthCfg, code, verifier)
 	if err != nil {
 		return nil, err
 	}
@@ -98,11 +98,14 @@ func (p *Provider) authenticate(ctx context.Context, code string) (*oauth2.Token
 	if err != nil {
 		return nil, err
 	}
+	if nonce == "" || idToken.Nonce != nonce {
+		return nil, errors.New("oidc: nonce mismatch")
+	}
 	tokenClaims := map[string]any{}
 	// hydrate `claims` using claims inside the returned `id_token`
 	// https://openid.net/specs/openid-connect-core-1_0.html#TokenEndpoint
 	if err := idToken.Claims(&tokenClaims); err != nil {
-		return nil, fmt.Errorf("oidc : couldn't unmarshal extra claims")
+		return nil, fmt.Errorf("oidc: decoding claims: %w", err)
 	}
 	userClaims := map[string]any{}
 	if err := p.UpdateUserInfo(ctx, token, userClaims); err != nil {
@@ -114,18 +117,14 @@ func (p *Provider) authenticate(ctx context.Context, code string) (*oauth2.Token
 		return nil, fmt.Errorf("oidc: failed user info validation : %w", err)
 	}
 
-	if err := p.users.Put(ctx, user.GetId(), user); err != nil {
-		return nil, fmt.Errorf("oidc failed to persist user information")
-	}
-	return token, err
+	return user, nil
 }
 
-func exchange(ctx context.Context, cfg *oauth2.Config, code string) (*oauth2.Token, error) {
+func exchange(ctx context.Context, cfg *oauth2.Config, code, verifier string) (*oauth2.Token, error) {
 	ctx, span := traceutil.Continue(ctx, "oidc.TokenExchange", serviceutil.Authenticate)
 	defer span.End()
 	// Exchange converts an authorization code into a token.
-	// TODO : wire through pkce option when supported
-	oauth2Token, err := cfg.Exchange(ctx, code)
+	oauth2Token, err := cfg.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		err := fmt.Errorf("oidc: token exchange failed: %w", err)
 		span.SetStatus(codes.Error, err.Error())
@@ -135,33 +134,33 @@ func exchange(ctx context.Context, cfg *oauth2.Config, code string) (*oauth2.Tok
 }
 
 func (p *Provider) toUserInfo(idToken *go_oidc.IDToken, t *oauth2.Token, tokenClaims, userClaims map[string]any) (*v1alpha1.User, error) {
-	sub, ok := userClaims["sub"]
-	if !ok {
+	sub, ok := userClaims["sub"].(string)
+	if !ok || sub == "" {
 		return nil, fmt.Errorf("sub is required from user info response")
 	}
 	// https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse
-	if idToken.Subject != sub.(string) {
+	if idToken.Subject != sub {
 		return nil, fmt.Errorf("id token and user info subject mismatch")
 	}
 
 	maps.Copy(userClaims, tokenClaims)
 
-	name, ok := userClaims["name"]
-	if !ok {
-		name = "no name"
+	name, err := stringClaim(userClaims, "name")
+	if err != nil {
+		return nil, err
 	}
-	email, ok := userClaims["email"]
-	if !ok {
-		email = "none@email.com"
+	email, err := stringClaim(userClaims, "email")
+	if err != nil {
+		return nil, err
 	}
 
 	flatClaims := FlattenedClaims(mapsutil.Flatten(userClaims))
 	pbClaims := flatClaims.ToPB()
 
 	return &v1alpha1.User{
-		Id:    fmt.Sprintf("%s|%s", p.idpID, sub.(string)),
-		Name:  name.(string),
-		Email: email.(string),
+		Id:    fmt.Sprintf("%x", sha256.Sum256([]byte(idToken.Issuer+"\x00"+sub))),
+		Name:  name,
+		Email: email,
 		IdToken: &v1alpha1.IDToken{
 			Issuer:    idToken.Issuer,
 			Subject:   idToken.Subject,
@@ -193,7 +192,6 @@ func (p *Provider) UpdateUserInfo(ctx context.Context, t *oauth2.Token, claims m
 		return fmt.Errorf("oidc: user info endpoint: %w", err)
 	}
 	if err := userInfo.Claims(&claims); err != nil {
-		//
 		return fmt.Errorf("oidc: failed parsing user info endpoint claims: %w", err)
 	}
 
@@ -242,14 +240,14 @@ func (p *Provider) verifyIDToken(ctx context.Context, rawIDToken string) (*go_oi
 	return token, nil
 }
 
-func (p *Provider) SignOut(w http.ResponseWriter, r *http.Request) error {
-	panic("implement me")
-}
-
-func (p *Provider) Refresh() {
-	panic("implement me")
-}
-
-func (p *Provider) Revoke() {
-	panic("implement me")
+func stringClaim(claims map[string]any, key string) (string, error) {
+	value, ok := claims[key]
+	if !ok {
+		return "", nil
+	}
+	str, ok := value.(string)
+	if !ok {
+		return "", fmt.Errorf("oidc: %s must be a string", key)
+	}
+	return str, nil
 }

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,8 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
 	otelgrpc "github.com/otelfleet/otelfleet/pkg/storage/object/driver/grpc"
 	"github.com/otelfleet/otelfleet/pkg/storage/transport"
+	"github.com/otelfleet/otelfleet/pkg/storage/tsdb"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type StorageService struct {
@@ -28,6 +31,8 @@ type StorageService struct {
 	// set if filesystem is set
 	pebbleDB *pebble.DB
 	v1alpha1connect.KeyValueServiceHandler
+
+	tsdb tsdb.DB
 }
 
 var _ services.Service = (*StorageService)(nil)
@@ -38,6 +43,7 @@ var _ otelfleet_svc.HTTPService = (*StorageService)(nil)
 func NewStorageService(
 	logger *slog.Logger,
 	cfg *config.StorageConfig,
+	tracerProvider trace.TracerProvider,
 	clientOpts ...connect.ClientOption,
 ) (*StorageService, error) {
 	s := &StorageService{
@@ -57,8 +63,8 @@ func NewStorageService(
 		s.pebbleDB = kvDb
 		broker := otelpebble.NewKVBroker(kvDb)
 		kv := broker.KeyValue("")
-		protoSchema := basekv.NewTypeURLStore(kv)
-		protoStore = basekv.NewTypeURLStore(kv)
+		protoSchema := basekv.NewTypeURLStore(kv, basekv.WithTracerProvider(tracerProvider))
+		protoStore = protoSchema
 		s.KeyValueServiceHandler = transport.NewKVServer(protoSchema)
 	}
 	if cfg.Client != nil {
@@ -72,6 +78,11 @@ func NewStorageService(
 		)
 		protoStore = otelgrpc.NewRemoteKV(client)
 		s.KeyValueServiceHandler = transport.NewErroringServer(connect.CodeUnimplemented, fmt.Errorf("unimplemented"))
+	}
+	if cfg.TSDBEnabled() {
+		if err := s.openTSDB(); err != nil {
+			return nil, fmt.Errorf("open tsdb: %w", err)
+		}
 	}
 	s.protoStore = protoStore
 	s.Service = services.NewBasicService(s.starting, s.running, s.stopping)
@@ -88,11 +99,14 @@ func (s *StorageService) running(ctx context.Context) error {
 }
 
 func (s *StorageService) stopping(_ error) error {
-	if s.cfg.File != nil && s.pebbleDB != nil {
-		// TODO ? handle failure case
-		return s.pebbleDB.Close()
+	var errs []error
+	if s.cfg.TSDBEnabled() {
+		errs = append(errs, s.closeTSDB())
 	}
-	return nil
+	if s.cfg.File != nil && s.pebbleDB != nil {
+		errs = append(errs, s.pebbleDB.Close())
+	}
+	return errors.Join(errs...)
 }
 
 func (s *StorageService) Schema() object.TypeURLStore {
@@ -100,5 +114,9 @@ func (s *StorageService) Schema() object.TypeURLStore {
 }
 
 func (s *StorageService) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
+	reg = reg.WithAuth(otelfleet_svc.AuthPolicy{})
 	v1alpha1connect.RegisterKeyValueServiceHandler(reg.Router(), s, reg.ConnectOptions()...)
+	if s.cfg.TSDBEnabled() {
+		s.configurePrometheusHTTP(reg)
+	}
 }

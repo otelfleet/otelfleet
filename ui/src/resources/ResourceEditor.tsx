@@ -172,7 +172,7 @@ export function ResourceEditor({ entityType, entityKey }: ResourceEditorProps) {
               flex: 1,
               minHeight: 0,
               overflow: 'hidden',
-              backgroundColor: 'var(--elevation-surface-bg)',
+              backgroundColor: 'var(--fleet-well)',
             }}
           >
             <PipelineGraph key={viewMode} value={content} />

@@ -1,0 +1,56 @@
+.header {
+  display: flex;
+  align-items: stretch;
+  background: var(--fleet-base);
+}
+
+.logoCell {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  width: var(--fleet-sidebar-width);
+  padding: 0 16px;
+  border-inline-end: 1px solid var(--fleet-line);
+}
+
+.logoCell img {
+  height: 32px;
+  object-fit: contain;
+}
+
+.headerBar {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 24px;
+}
+
+.navbar {
+  padding: 12px;
+  background: var(--fleet-base);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--fleet-canvas);
+}
+
+@media (max-width: 48em) {
+  .logoCell {
+    width: auto;
+    border-inline-end: 0;
+  }
+
+  .headerBar {
+    padding: 0 16px;
+  }
+}

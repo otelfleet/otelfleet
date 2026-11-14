@@ -37,6 +37,7 @@ bin/
 *.log
 
 otelfleet.kv
+otelfleet.tsdb
 .issues
 .plans
 

@@ -126,7 +126,7 @@ export function RouterGraphPage() {
             flex: 1,
             minHeight: 0,
             overflow: 'hidden',
-            backgroundColor: 'var(--elevation-surface-bg)',
+            backgroundColor: 'var(--fleet-well)',
           }}
         >
           {values ? (

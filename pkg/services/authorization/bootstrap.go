@@ -69,7 +69,8 @@ func (b *BootstrapServer) running(ctx context.Context) error {
 }
 
 func (b *BootstrapServer) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
-	bootstrapconnect.RegisterTokenServiceHandler(reg.Router(), b, reg.ConnectOptions()...)
+	tokenReg := reg.WithAuth(otelfleetsvc.AuthPolicy{})
+	bootstrapconnect.RegisterTokenServiceHandler(tokenReg.Router(), b, tokenReg.ConnectOptions()...)
 	bootstrapconnect.RegisterBootstrapServiceHandler(reg.Router(), b, reg.ConnectOptions()...)
 }
 

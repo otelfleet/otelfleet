@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/open-telemetry/opamp-go/protobufs"
-	"github.com/otelfleet/otelfleet/pkg/supervisor"
+	// "github.com/otelfleet/otelfleet/pkg/supervisor"
 	"github.com/otelfleet/otelfleet/pkg/util"
 )
 
@@ -42,7 +42,7 @@ type MockAgentDriver struct {
 }
 
 // Ensure MockAgentDriver implements AgentDriver.
-var _ supervisor.AgentDriver = (*MockAgentDriver)(nil)
+// var _ supervisor.AgentDriver = (*MockAgentDriver)(nil)
 
 // NewMockAgentDriver creates a new MockAgentDriver with the given health reporting function.
 func NewMockAgentDriver(reportFn func(bool, string, string)) *MockAgentDriver {

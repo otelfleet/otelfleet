@@ -28,3 +28,5 @@ storybook-static
 
 # TanStack Router generator scratch files
 .tanstack
+
+/public/metrics

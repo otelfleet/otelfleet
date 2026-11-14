@@ -86,6 +86,7 @@ func (o *OtelFleet) setupModuleManager() error {
 		storeSvc, err := storagesvc.NewStorageService(
 			o.logger.With("service", su.Storage.Str()),
 			o.cfg.StorageConfig,
+			o.tracers.Provider(su.Storage),
 			clientOpts...,
 		)
 		if err != nil {
@@ -108,6 +109,7 @@ func (o *OtelFleet) setupModuleManager() error {
 			return nil, err
 		}
 		authSvc := authorization.NewAuthService(p)
+		o.browserAuthenticator = authSvc
 		return authSvc, nil
 	})
 
@@ -132,6 +134,7 @@ func (o *OtelFleet) setupModuleManager() error {
 			eventsink.NewEventSink(object.NewKeyValueAdapter[*eventv1alpha1.Event](o.store.Schema()), eventsink.GroupCollector),
 			o.cfg.Certificates,
 			o.autenticator,
+			o.tracers.Provider(su.OpAmp),
 		)
 		o.opampServer = srv
 		return srv, nil
@@ -156,6 +159,7 @@ func (o *OtelFleet) setupModuleManager() error {
 		otlpSvc := otlp.NewServer(
 			o.cfg.OTLP,
 			o.autenticator,
+			o.store.Appender(),
 		)
 		return otlpSvc, nil
 	})
@@ -218,13 +222,14 @@ func (o *OtelFleet) setupModuleManager() error {
 		su.ServerService:     {},
 		su.Authorization:     {su.Authenticate, su.ApiToken, su.ServerService},
 		su.Authenticate:      {su.ServerService, su.Storage},
+		su.ApiToken:          {su.ServerService, su.Storage},
 		su.Storage:           {su.ServerService},
 		su.DeploymentManager: {su.ServerService, su.Storage, su.OpAmp},
 		su.OpAmp:             {su.Authorization, su.ServerService, su.Storage},
 		su.Events:            {su.ServerService, su.Storage},
 		su.Resource:          {su.ServerService, su.Storage},
 		su.UI:                {su.ServerService, su.Authenticate},
-		su.OTLP:              {su.Authorization, su.ServerService},
+		su.OTLP:              {su.Authorization, su.ServerService, su.Storage},
 		su.LSP:               {su.ServerService},
 	}
 

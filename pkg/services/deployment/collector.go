@@ -43,6 +43,7 @@ func (a *DeploymentServer) running(ctx context.Context) error {
 }
 
 func (a *DeploymentServer) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
+	reg = reg.WithAuth(otelfleetsvc.AuthPolicy{})
 	v1alpha1connect.RegisterCollectorServiceHandler(reg.Router(), a, reg.ConnectOptions()...)
 }
 

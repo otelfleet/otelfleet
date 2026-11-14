@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
 	stdpath "path"
 	"slices"
@@ -48,7 +49,7 @@ func (c *Config) Sanitize() {
 		c.GRPCListenAddr = "0.0.0.0:16586"
 	}
 	if c.GatewayAdvertiseAddr == "" {
-		c.GatewayAdvertiseAddr = c.HttpListenAddr
+		c.GatewayAdvertiseAddr = defaultAdvertiseAddr(c.HttpListenAddr)
 	}
 	if len(c.Services) == 0 {
 		c.Services = []string{"all"}
@@ -57,6 +58,10 @@ func (c *Config) Sanitize() {
 		c.StorageConfig = &StorageConfig{
 			File: &StorageConfigFilesystem{
 				Path: "./otelfleet.kv",
+			},
+			TSDB: &StorageConfigTSDB{
+				Path:      "./otelfleet.tsdb",
+				Retention: defaultTSDBRetention,
 			},
 		}
 	}
@@ -74,8 +79,35 @@ func (c *Config) Sanitize() {
 	c.LSP.Sanitize()
 	c.OTLP.Sanitize(c.GatewayAdvertiseAddr)
 	if c.Oauth != nil {
-		c.Oauth.Sanitize(c.GatewayAdvertiseAddr)
+		c.Oauth.Sanitize(c.GatewayScheme(), c.GatewayAdvertiseAddr)
 	}
+}
+
+func (c *Config) TLSEnabled() bool {
+	return c.Certificates != nil
+}
+
+func (c *Config) GatewayScheme() string {
+	if c.TLSEnabled() {
+		return "https"
+	}
+	return "http"
+}
+
+func defaultAdvertiseAddr(listenAddr string) string {
+	host, port, err := net.SplitHostPort(listenAddr)
+	if err != nil || !isUnspecifiedHost(host) {
+		return listenAddr
+	}
+	return net.JoinHostPort("localhost", port)
+}
+
+func isUnspecifiedHost(host string) bool {
+	if host == "" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsUnspecified()
 }
 
 func (c *Config) SetupLogger() *slog.Logger {
@@ -224,6 +256,11 @@ func (u *UIConfig) Validate() error {
 type StorageConfig struct {
 	File   *StorageConfigFilesystem `yaml:"file,omitempty"`
 	Client *StorageConfigClient     `yaml:"client,omitempty"`
+	TSDB   *StorageConfigTSDB       `yaml:"tsdb,omitempty"`
+}
+
+func (s *StorageConfig) TSDBEnabled() bool {
+	return s.TSDB != nil
 }
 
 func (s *StorageConfig) Validate() error {
@@ -243,6 +280,14 @@ func (s *StorageConfig) Validate() error {
 			return err
 		}
 	}
+	if s.TSDB != nil {
+		if s.File == nil {
+			return errors.New("storage tsdb requires file storage")
+		}
+		if err := s.TSDB.Validate(); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -253,6 +298,26 @@ type StorageConfigFilesystem struct {
 func (s *StorageConfigFilesystem) Validate() error {
 	if s.Path == "" {
 		return errors.New("storage file path must be set")
+	}
+	return nil
+}
+
+const (
+	defaultTSDBRetention = 30 * 24 * time.Hour
+	minTSDBRetention     = 24 * time.Hour
+)
+
+type StorageConfigTSDB struct {
+	Path      string        `yaml:"path"`
+	Retention time.Duration `yaml:"retention"`
+}
+
+func (s *StorageConfigTSDB) Validate() error {
+	if s.Path == "" {
+		return errors.New("storage tsdb path must be set")
+	}
+	if s.Retention < minTSDBRetention {
+		return fmt.Errorf("storage tsdb retention must be at least %s, got %s", minTSDBRetention, s.Retention)
 	}
 	return nil
 }
@@ -405,9 +470,9 @@ type OauthConfig struct {
 	OverwriteIDTokenOnRefresh bool `yaml:"overwrite_id_token_on_refresh"`
 }
 
-func (c *OauthConfig) Sanitize(redirectURL string) {
+func (c *OauthConfig) Sanitize(scheme, gatewayAddr string) {
 	// FIXME: hack. Fix when redesigning a better config system.
-	c.RedirectURL = "https://" + redirectURL + "/auth/callback"
+	c.RedirectURL = (&url.URL{Scheme: scheme, Host: gatewayAddr, Path: "/auth/callback"}).String()
 }
 
 func (c *OauthConfig) Validate() error {

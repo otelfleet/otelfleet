@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "npm run build:metrics && tsc -b && vite build",
+    "build:metrics": "npm --prefix metrics run build",
+    "dev:metrics": "npm --prefix metrics run watch",
     "lint": "eslint .",
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006",
@@ -21,6 +23,7 @@
     "@mantine/form": "^8.3.10",
     "@mantine/hooks": "^8.3.9",
     "@mantine/notifications": "^8.3.10",
+    "@mantine/spotlight": "^8.3.10",
     "@monaco-editor/react": "^4.7.0",
     "@mui/icons-material": "^7.3.4",
     "@mui/material": "^7.3.4",

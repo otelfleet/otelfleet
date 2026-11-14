@@ -102,7 +102,7 @@ export function ConfigViewer({ config, height }: ConfigViewerProps) {
                             flex: 1,
                             minHeight: 0,
                             overflow: 'hidden',
-                            backgroundColor: 'var(--elevation-surface-bg)',
+                            backgroundColor: 'var(--fleet-well)',
                         }}
                     >
                         <PipelineGraph key={viewMode} value={content} />

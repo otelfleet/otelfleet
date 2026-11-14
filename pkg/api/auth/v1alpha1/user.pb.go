@@ -168,18 +168,20 @@ func (x *OAuthToken) GetRefreshToken() string {
 }
 
 type User struct {
-	state         protoimpl.MessageState         `protogen:"open.v1"`
-	Version       string                         `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
-	Id            string                         `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                         `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	Email         string                         `protobuf:"bytes,4,opt,name=email,proto3" json:"email,omitempty"`
-	IdToken       *IDToken                       `protobuf:"bytes,5,opt,name=id_token,json=idToken,proto3" json:"id_token,omitempty"`
-	OauthToken    *OAuthToken                    `protobuf:"bytes,6,opt,name=oauth_token,json=oauthToken,proto3" json:"oauth_token,omitempty"`
-	Audience      []string                       `protobuf:"bytes,7,rep,name=audience,proto3" json:"audience,omitempty"`
-	Claims        map[string]*structpb.ListValue `protobuf:"bytes,8,rep,name=claims,proto3" json:"claims,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	IdpId         string                         `protobuf:"bytes,9,opt,name=idp_id,json=idpId,proto3" json:"idp_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState         `protogen:"open.v1"`
+	Version          string                         `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	Id               string                         `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Name             string                         `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Email            string                         `protobuf:"bytes,4,opt,name=email,proto3" json:"email,omitempty"`
+	IdToken          *IDToken                       `protobuf:"bytes,5,opt,name=id_token,json=idToken,proto3" json:"id_token,omitempty"`
+	OauthToken       *OAuthToken                    `protobuf:"bytes,6,opt,name=oauth_token,json=oauthToken,proto3" json:"oauth_token,omitempty"`
+	Audience         []string                       `protobuf:"bytes,7,rep,name=audience,proto3" json:"audience,omitempty"`
+	Claims           map[string]*structpb.ListValue `protobuf:"bytes,8,rep,name=claims,proto3" json:"claims,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	IdpId            string                         `protobuf:"bytes,9,opt,name=idp_id,json=idpId,proto3" json:"idp_id,omitempty"`
+	SessionTokenHash []byte                         `protobuf:"bytes,10,opt,name=session_token_hash,json=sessionTokenHash,proto3" json:"session_token_hash,omitempty"`
+	SessionExpiresAt *timestamppb.Timestamp         `protobuf:"bytes,11,opt,name=session_expires_at,json=sessionExpiresAt,proto3" json:"session_expires_at,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *User) Reset() {
@@ -275,6 +277,20 @@ func (x *User) GetIdpId() string {
 	return ""
 }
 
+func (x *User) GetSessionTokenHash() []byte {
+	if x != nil {
+		return x.SessionTokenHash
+	}
+	return nil
+}
+
+func (x *User) GetSessionExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SessionExpiresAt
+	}
+	return nil
+}
+
 var File_pkg_api_auth_v1alpha1_user_proto protoreflect.FileDescriptor
 
 const file_pkg_api_auth_v1alpha1_user_proto_rawDesc = "" +
@@ -294,7 +310,7 @@ const file_pkg_api_auth_v1alpha1_user_proto_rawDesc = "" +
 	"token_type\x18\x02 \x01(\tR\ttokenType\x129\n" +
 	"\n" +
 	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12#\n" +
-	"\rrefresh_token\x18\x04 \x01(\tR\frefreshToken\"\x8c\x03\n" +
+	"\rrefresh_token\x18\x04 \x01(\tR\frefreshToken\"\x84\x04\n" +
 	"\x04User\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x12\n" +
@@ -305,7 +321,10 @@ const file_pkg_api_auth_v1alpha1_user_proto_rawDesc = "" +
 	"oauthToken\x12\x1a\n" +
 	"\baudience\x18\a \x03(\tR\baudience\x127\n" +
 	"\x06claims\x18\b \x03(\v2\x1f.auth.v1alpha1.User.ClaimsEntryR\x06claims\x12\x15\n" +
-	"\x06idp_id\x18\t \x01(\tR\x05idpId\x1aU\n" +
+	"\x06idp_id\x18\t \x01(\tR\x05idpId\x12,\n" +
+	"\x12session_token_hash\x18\n" +
+	" \x01(\fR\x10sessionTokenHash\x12H\n" +
+	"\x12session_expires_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x10sessionExpiresAt\x1aU\n" +
 	"\vClaimsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
 	"\x05value\x18\x02 \x01(\v2\x1a.google.protobuf.ListValueR\x05value:\x028\x01B6Z4github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1b\x06proto3"
@@ -338,12 +357,13 @@ var file_pkg_api_auth_v1alpha1_user_proto_depIdxs = []int32{
 	0, // 3: auth.v1alpha1.User.id_token:type_name -> auth.v1alpha1.IDToken
 	1, // 4: auth.v1alpha1.User.oauth_token:type_name -> auth.v1alpha1.OAuthToken
 	3, // 5: auth.v1alpha1.User.claims:type_name -> auth.v1alpha1.User.ClaimsEntry
-	5, // 6: auth.v1alpha1.User.ClaimsEntry.value:type_name -> google.protobuf.ListValue
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	4, // 6: auth.v1alpha1.User.session_expires_at:type_name -> google.protobuf.Timestamp
+	5, // 7: auth.v1alpha1.User.ClaimsEntry.value:type_name -> google.protobuf.ListValue
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_pkg_api_auth_v1alpha1_user_proto_init() }

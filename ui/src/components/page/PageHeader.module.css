@@ -1,0 +1,24 @@
+.header {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 4px 24px;
+}
+
+.subtitle {
+  max-width: 800px;
+  margin-top: 4px;
+  color: var(--fleet-text-subtle);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+@media (max-width: 48em) {
+  .title {
+    font-size: 28px;
+    line-height: 36px;
+  }
+}

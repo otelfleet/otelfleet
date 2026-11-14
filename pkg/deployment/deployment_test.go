@@ -9,8 +9,9 @@ import (
 	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
-	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/pebble"
-	"github.com/otelfleet/otelfleet/pkg/storage/schema"
+
+	// otelpebble "github.com/otelfleet/otelfleet/pkg/storage/pebble"
+	// "github.com/otelfleet/otelfleet/pkg/storage/schema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

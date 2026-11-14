@@ -94,12 +94,12 @@ func serveIndex(w http.ResponseWriter, index []byte) {
 }
 
 func (u *UIService) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
-	u.mountWithRegistrar(reg)
+	u.mountWithRegistrar(reg, reg.WithAuth(otelfleetsvc.AuthPolicy{LoginURL: "/auth/login"}))
 }
 
 // mount remains as a small uninstrumented helper for focused router tests.
 func (u *UIService) mount(router *mux.Router) {
-	u.mountWithRegistrar(uiMuxRegistrar{router})
+	u.mountWithRegistrar(uiMuxRegistrar{router}, uiMuxRegistrar{router})
 }
 
 type uiRegistrar interface {
@@ -118,14 +118,14 @@ func (r uiMuxRegistrar) HandlePrefix(prefix string, handler http.Handler) *mux.R
 	return r.PathPrefix(prefix).Handler(handler)
 }
 
-func (u *UIService) mountWithRegistrar(reg uiRegistrar) {
+func (u *UIService) mountWithRegistrar(reg, pages uiRegistrar) {
 	prefix := strings.TrimRight(u.cfg.PathPrefix, "/")
 	if prefix == "" {
-		reg.HandlePrefix("/", u.handler)
+		pages.HandlePrefix("/", u.handler)
 		return
 	}
-	reg.HandlePrefix(prefix+"/", http.StripPrefix(prefix, u.handler))
-	reg.Handle(prefix, http.StripPrefix(prefix, u.handler))
+	pages.HandlePrefix(prefix+"/", http.StripPrefix(prefix, u.handler))
+	pages.Handle(prefix, http.StripPrefix(prefix, u.handler))
 
 	// Only register the catch-all when standalone; in all-in-one it would
 	// shadow the API modules' routes on the shared listener.

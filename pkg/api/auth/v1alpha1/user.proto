@@ -31,4 +31,6 @@ message User {
   repeated string                        audience           = 7;
   map<string, google.protobuf.ListValue> claims             = 8;
   string idp_id = 9;
+  bytes session_token_hash = 10;
+  google.protobuf.Timestamp session_expires_at = 11;
 }

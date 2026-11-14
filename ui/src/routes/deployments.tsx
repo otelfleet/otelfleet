@@ -1,7 +1,9 @@
 import { createFileRoute, Outlet, useMatch } from '@tanstack/react-router'
+import { RocketIcon } from '@radix-ui/react-icons'
 import { AgentPage } from '../pages/ListAgentPage'
 
 export const Route = createFileRoute('/deployments')({
+  staticData: { palette: { label: 'Deployments', group: 'Collectors', icon: RocketIcon, keywords: ['collectors', 'instances'] } },
   component: RouteComponent,
 })
 

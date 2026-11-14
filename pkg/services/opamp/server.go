@@ -26,13 +26,13 @@ import (
 	opampsync "github.com/otelfleet/otelfleet/pkg/services/opamp/sync"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util"
-	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
-	"github.com/otelfleet/otelfleet/pkg/util/traceutil"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	otelcode "go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type Server struct {
+	tracerProvider trace.TracerProvider
 	logger         *slog.Logger
 	opampSrv       server.OpAMPServer
 	otlpServerAddr string
@@ -75,9 +75,11 @@ func NewServer(
 	reporter event.EventSink,
 	certConfig *config.CertConfig,
 	authenticator authenticator.Authenticator,
+	tracerProvider trace.TracerProvider,
 ) *Server {
 	opampSvr := server.New(logutil.NewOpAMPLogger(l))
 	s := &Server{
+		tracerProvider:   tracerProvider,
 		logger:           l,
 		certConfig:       certConfig,
 		deployMgr:        deployMgr,
@@ -88,9 +90,10 @@ func NewServer(
 		otlpConfig:       otlpConfig,
 		collectorConfigs: object.NewKeyValueAdapter[*resourcesv1alpha1.CollectorConfig](resourceStorage),
 		configFilterSync: opampsync.NewConfigFilterSync(opampsync.ConfigFilterSyncOptions{
-			Logger:   l.With("component", "config-filter-sync"),
-			Storage:  resourceStorage,
-			Interval: opampsync.DefaultConfigFilterSyncInterval,
+			TracerProvider: tracerProvider,
+			Logger:         l.With("component", "config-filter-sync"),
+			Storage:        resourceStorage,
+			Interval:       opampsync.DefaultConfigFilterSyncInterval,
 		}),
 		reporter:      reporter,
 		nameGen:       *util.NewNameGenerator(nil),
@@ -114,7 +117,7 @@ func (s *Server) start(ctx context.Context) error {
 	s.logger.With("addr", addr).Info("starting opamp server")
 	settings := server.StartSettings{
 		ListenEndpoint: addr,
-		HTTPMiddleware: otelhttp.NewMiddleware("v1/opamp"),
+		HTTPMiddleware: otelhttp.NewMiddleware("v1/opamp", otelhttp.WithTracerProvider(s.tracerProvider)),
 		Settings: server.Settings{
 			Callbacks: types.Callbacks{
 				OnConnecting: s.OnConnecting,
@@ -159,7 +162,7 @@ func (s *Server) stop(failureCase error) error {
 }
 
 func (s *Server) OnConnecting(req *http.Request) types.ConnectionResponse {
-	ctx, span := traceutil.Continue(req.Context(), serviceutil.ServerService.Name(), "OpAmp.OnConnecting")
+	ctx, span := s.tracerProvider.Tracer("github.com/otelfleet/otelfleet/opamp").Start(req.Context(), "OpAmp.OnConnecting")
 	defer span.End()
 	// TODO : handle authentication, authorization,
 	// and maybe there is way to customize available capabilities here
@@ -190,6 +193,7 @@ func (s *Server) OnConnecting(req *http.Request) types.ConnectionResponse {
 		principal,
 		s.credentialStore,
 		s.collectorCAPEM,
+		s.tracerProvider.Tracer("github.com/otelfleet/otelfleet/opamp"),
 	)
 	return types.ConnectionResponse{
 		Accept: true,

@@ -1,8 +1,4 @@
 import { useState } from 'react';
-import {
-    CollectorState as CollectorStateEnum,
-    ConfigSyncStatus as ConfigSyncStatusEnum,
-} from '../../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import type {
     CollectorDescription,
     CollectorStatus,
@@ -15,7 +11,6 @@ import {
     Paper,
     Title,
     Text,
-    Badge,
     Group,
     Stack,
     Tabs,
@@ -32,6 +27,8 @@ import {
 import { DiffEditor } from '@monaco-editor/react';
 import { ConfigViewer } from '../ConfigViewer';
 import { useMonacoTheme } from '../../hooks/useMonacoTheme';
+import { Tag } from '../Tag';
+import { CollectorStateBadge, ConfigSyncStatusBadge, HealthBadge } from './agentTable';
 
 /**
  * The assembled agent-detail view: header and the Health / Details /
@@ -41,6 +38,13 @@ import { useMonacoTheme } from '../../hooks/useMonacoTheme';
 export const AGENT_TABS = ['health', 'details', 'config', 'history'] as const;
 
 export type AgentTab = (typeof AGENT_TABS)[number];
+
+export const AGENT_TAB_LABELS: Record<AgentTab, string> = {
+    health: 'Health',
+    details: 'Details',
+    config: 'Effective Config',
+    history: 'History',
+};
 
 export function isAgentTab(value: string | null | undefined): value is AgentTab {
     return AGENT_TABS.includes(value as AgentTab);
@@ -70,10 +74,9 @@ export function AgentDetailView({
                 style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
             >
                 <Tabs.List>
-                    <Tabs.Tab value="health">Health</Tabs.Tab>
-                    <Tabs.Tab value="details">Details</Tabs.Tab>
-                    <Tabs.Tab value="config">Effective Config</Tabs.Tab>
-                    <Tabs.Tab value="history">History</Tabs.Tab>
+                    {AGENT_TABS.map((value) => (
+                        <Tabs.Tab key={value} value={value}>{AGENT_TAB_LABELS[value]}</Tabs.Tab>
+                    ))}
                 </Tabs.List>
 
                 <Tabs.Panel value="health" pt="md" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
@@ -97,24 +100,6 @@ export function AgentDetailView({
 }
 
 export function AgentHeader({ agent, status }: { agent: CollectorDescription | null; status: CollectorStatus | null }) {
-    const stateColor = {
-        0: 'gray',
-        1: 'green',
-        2: 'red',
-    }[status?.connStatus?.state ?? 0] ?? 'gray';
-
-    const stateLabel = CollectorStateEnum[status?.connStatus?.state ?? 0]?.replace(/^AGENT_STATE_/, '') ?? 'UNKNOWN';
-
-    const configSyncStatusMap: Record<number, { color: string; label: string }> = {
-        [ConfigSyncStatusEnum.UNKNOWN]: { color: 'gray', label: 'Unknown' },
-        [ConfigSyncStatusEnum.IN_SYNC]: { color: 'green', label: 'In Sync' },
-        [ConfigSyncStatusEnum.OUT_OF_SYNC]: { color: 'yellow', label: 'Out of Sync' },
-        [ConfigSyncStatusEnum.APPLYING]: { color: 'blue', label: 'Applying' },
-        [ConfigSyncStatusEnum.ERROR]: { color: 'red', label: 'Error' },
-    };
-
-    const configStatus = configSyncStatusMap[status?.syncStatus?.status ?? 0] ?? { color: 'gray', label: 'Unknown' };
-
     return (
         <Paper p="md" withBorder>
             <Group justify="space-between" align="flex-start">
@@ -123,15 +108,9 @@ export function AgentHeader({ agent, status }: { agent: CollectorDescription | n
                     <Text size="sm" c="dimmed">ID: {agent?.id || 'N/A'}</Text>
                 </Stack>
                 <Group gap="sm">
-                    <Badge color={stateColor} variant="filled" size="lg">
-                        {stateLabel}
-                    </Badge>
-                    <Badge color={status?.health?.healthy ? 'green' : 'red'} variant="filled" size="lg">
-                        {status?.health?.healthy ? 'Healthy' : 'Unhealthy'}
-                    </Badge>
-                    <Badge color={configStatus.color} variant="filled" size="lg">
-                        Config Sync: {configStatus.label}
-                    </Badge>
+                    <CollectorStateBadge state={status?.connStatus?.state ?? 0} />
+                    <HealthBadge health={status?.health} />
+                    <ConfigSyncStatusBadge status={status?.syncStatus?.status} />
                 </Group>
             </Group>
         </Paper>
@@ -168,9 +147,7 @@ function HealthOverview({ health }: { health: ComponentHealth }) {
             <Group gap="xl">
                 <Stack gap="xs">
                     <Text size="sm" c="dimmed">Status</Text>
-                    <Badge color={health.healthy ? 'green' : 'red'} variant="filled" size="lg">
-                        {health.healthy ? 'Healthy' : 'Unhealthy'}
-                    </Badge>
+                    <HealthBadge health={health} />
                 </Stack>
                 <Stack gap="xs">
                     <Text size="sm" c="dimmed">Status Message</Text>
@@ -295,9 +272,7 @@ function CapabilitiesCard({ capabilities }: { capabilities: string[] }) {
             ) : (
                 <Group gap="sm">
                     {capabilities.map((capability) => (
-                        <Badge key={capability} variant="light" color="blue" size="lg">
-                            {capability}
-                        </Badge>
+                        <Tag key={capability}>{capability}</Tag>
                     ))}
                 </Group>
             )}
@@ -389,9 +364,7 @@ function ComponentRow({ name, component, depth, hasChildren }: {
                     <Text size="sm" style={selectableText}>{component.status || 'N/A'}</Text>
                 </Table.Td>
                 <Table.Td>
-                    <Badge color={component.healthy ? 'green' : 'red'} variant="filled" size="sm">
-                        {component.healthy ? 'Healthy' : 'Unhealthy'}
-                    </Badge>
+                    <HealthBadge health={component} />
                 </Table.Td>
                 <Table.Td>
                     <Text size="sm" c={component.lastError ? 'red' : 'dimmed'} style={selectableText}>

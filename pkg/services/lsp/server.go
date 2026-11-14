@@ -65,12 +65,7 @@ func (s *Server) start(ctx context.Context) error {
 
 	otelcolLSP := lsp.New(s.l, opts...)
 
-	handler := lspws.NewHandler(s.l, websocket.Upgrader{
-		// TODO:
-		CheckOrigin: func(r *http.Request) bool {
-			return true
-		},
-	}, otelcolLSP)
+	handler := lspws.NewHandler(s.l, websocket.Upgrader{}, otelcolLSP)
 
 	handlerFuncPTr := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handler.ServeHTTP(w, r)
@@ -90,6 +85,7 @@ func (s *Server) stop(error) error {
 }
 
 func (s *Server) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
+	reg = reg.WithAuth(otelfleet_svc.AuthPolicy{})
 	reg.HandleFunc("/lsp", func(w http.ResponseWriter, r *http.Request) {
 		handler := s.lspHandler.Load()
 		if handler == nil {

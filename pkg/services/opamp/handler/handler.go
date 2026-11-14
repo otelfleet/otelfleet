@@ -30,7 +30,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 	"github.com/otelfleet/otelfleet/pkg/util/opamputil"
 	"github.com/otelfleet/otelfleet/pkg/util/protoutil"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -93,6 +92,7 @@ func NewCollectorHandler(
 	principal authenticator.Connection,
 	credentials creds.Store,
 	agentCa []byte,
+	tracer trace.Tracer,
 ) *CollectorHandler {
 	return &CollectorHandler{
 		ctx:                  ctx,
@@ -109,7 +109,7 @@ func NewCollectorHandler(
 		principal:            principal,
 		agentCA:              agentCa,
 		credentials:          credentials,
-		tracer:               otel.Tracer("OpAmp"),
+		tracer:               tracer,
 	}
 }
 
@@ -226,10 +226,9 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 	resp := &protobufs.ConnectionSettingsOffers{}
 	scheme := "http"
 	var tlsCertificate *protobufs.TLSCertificate
-	var serverCA []byte
+	var connSettings *protobufs.TLSConnectionSettings
 	if s.credentials != nil {
 		scheme = "https"
-		serverCA = s.credentials.ServerCA()
 		credential, err := s.credentials.Get(ctx, *s.instanceUID)
 		if grpcutil.IsErrorNotFound(err) {
 			credential, err = s.credentials.Issue(ctx, *s.instanceUID)
@@ -238,12 +237,11 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 			return nil, err
 		}
 		tlsCertificate = credential.TLSCertificate(s.agentCA)
-	}
-
-	connSettings := &protobufs.TLSConnectionSettings{
-		CaPemContents:            string(serverCA),
-		IncludeSystemCaCertsPool: false,
-		MinVersion:               "1.2",
+		connSettings = &protobufs.TLSConnectionSettings{
+			CaPemContents:            string(s.credentials.ServerCA()),
+			IncludeSystemCaCertsPool: false,
+			MinVersion:               "1.2",
+		}
 	}
 
 	if message.Capabilities&uint64(protobufs.AgentCapabilities_AgentCapabilities_ReportsOwnLogs) != 0 {
@@ -397,7 +395,7 @@ func (s *CollectorHandler) OnReadMessageError(conn types.Connection, mt int, msg
 
 // OnMessageResponseError is called when an error occurs while sending the response message from the OnMessage loop.
 func (s *CollectorHandler) OnMessageResponseError(conn types.Connection, message *protobufs.ServerToAgent, err error) {
-	_, span := s.tracer.Start(context.TODO(), "OpAmp.OnReadMessageError")
+	_, span := s.tracer.Start(context.TODO(), "OpAmp.OnMessageResponseError")
 	defer span.End()
 	s.logger.
 		With("remote-addr", conn.Connection().RemoteAddr().String()).

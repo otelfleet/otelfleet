@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,7 +14,7 @@ import (
 func newTestService(t *testing.T, cfg *config.UIConfig, assets fstest.MapFS) *UIService {
 	t.Helper()
 	cfg.Sanitize()
-	u := &UIService{logger: slog.Default(), cfg: cfg}
+	u := &UIService{cfg: cfg}
 	h, err := u.newEmbeddedHandler(assets)
 	if err != nil {
 		t.Fatalf("newEmbeddedHandler: %v", err)

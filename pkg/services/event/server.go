@@ -143,5 +143,6 @@ func (s *Server) Watch(ctx context.Context, req *connect.Request[v1alpha1.WatchE
 }
 
 func (s *Server) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
+	reg = reg.WithAuth(otelfleet_svc.AuthPolicy{})
 	v1alpha1connect.RegisterEventServiceHandler(reg.Router(), s, reg.ConnectOptions()...)
 }

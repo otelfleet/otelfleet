@@ -1,7 +1,9 @@
 import { createFileRoute, Outlet, useMatch } from '@tanstack/react-router'
+import { IdCardIcon } from '@radix-ui/react-icons'
 import { TokenPage } from '../pages/ListTokenPage'
 
 export const Route = createFileRoute('/tokens')({
+  staticData: { palette: { label: 'API tokens', group: 'Management', icon: IdCardIcon, keywords: ['bootstrap'] } },
   component: RouteComponent,
 })
 

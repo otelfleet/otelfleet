@@ -6,10 +6,10 @@ interface LspStatusBadgeProps {
 }
 
 const PRESENTATION: Record<LspStatus, { color: string; label: string; tooltip: string; pulse: boolean }> = {
-  connecting: { color: 'var(--mantine-color-yellow-6)', label: 'Connecting', tooltip: 'Connecting to the language server…', pulse: true },
-  connected: { color: 'var(--mantine-color-green-6)', label: 'Connected', tooltip: 'Language server connected', pulse: false },
-  disconnected: { color: 'var(--mantine-color-gray-5)', label: 'Offline', tooltip: 'Language server disconnected — retrying', pulse: false },
-  error: { color: 'var(--mantine-color-red-6)', label: 'Unavailable', tooltip: 'Failed to reach the language server', pulse: false },
+  connecting: { color: 'var(--status-warn)', label: 'Connecting', tooltip: 'Connecting to the language server…', pulse: true },
+  connected: { color: 'var(--status-ok)', label: 'Connected', tooltip: 'Language server connected', pulse: false },
+  disconnected: { color: 'var(--status-neutral)', label: 'Offline', tooltip: 'Language server disconnected — retrying', pulse: false },
+  error: { color: 'var(--status-error)', label: 'Unavailable', tooltip: 'Failed to reach the language server', pulse: false },
 };
 
 export function LspStatusBadge({ status }: LspStatusBadgeProps) {
