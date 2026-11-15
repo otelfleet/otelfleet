@@ -2,9 +2,9 @@ import { useMemo, type KeyboardEvent } from 'react';
 import { Box, Button, IconButton, Stack } from '@mui/material';
 import { useFetch, type FetchFn } from '@perses-dev/client';
 import { PromQLEditor, type PromQLEditorProps } from '@perses-dev/prometheus-plugin';
-import { DATASOURCE_KIND, DATASOURCE_NAME } from './datasource';
+import { DATASOURCE_NAME, PROMETHEUS_DATASOURCE_KIND } from './datasource';
 
-const datasource = { kind: DATASOURCE_KIND, name: DATASOURCE_NAME } as const;
+const datasource = { kind: PROMETHEUS_DATASOURCE_KIND, name: DATASOURCE_NAME } as const;
 
 export interface QueryListProps {
   prometheusUrl: string;

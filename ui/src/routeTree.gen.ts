@@ -9,8 +9,10 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TracesRouteImport } from './routes/traces'
 import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as MetricsRouteImport } from './routes/metrics'
+import { Route as LogsRouteImport } from './routes/logs'
 import { Route as DeploymentsRouteImport } from './routes/deployments'
 import { Route as ConfigfilterRouteImport } from './routes/configfilter'
 import { Route as AboutRouteImport } from './routes/about'
@@ -22,6 +24,11 @@ import { Route as DeploymentsAgentIdRouteImport } from './routes/deployments.$ag
 import { Route as ConfigfilterEditorRouteImport } from './routes/configfilter_.editor'
 import { Route as ResourcesTypeEditorRouteImport } from './routes/resources.$type_.editor'
 
+const TracesRoute = TracesRouteImport.update({
+  id: '/traces',
+  path: '/traces',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TokensRoute = TokensRouteImport.update({
   id: '/tokens',
   path: '/tokens',
@@ -30,6 +37,11 @@ const TokensRoute = TokensRouteImport.update({
 const MetricsRoute = MetricsRouteImport.update({
   id: '/metrics',
   path: '/metrics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LogsRoute = LogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DeploymentsRoute = DeploymentsRouteImport.update({
@@ -88,8 +100,10 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/configfilter': typeof ConfigfilterRoute
   '/deployments': typeof DeploymentsRouteWithChildren
+  '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
   '/tokens': typeof TokensRouteWithChildren
+  '/traces': typeof TracesRoute
   '/configfilter/editor': typeof ConfigfilterEditorRoute
   '/deployments/$agentId': typeof DeploymentsAgentIdRoute
   '/resources/$type': typeof ResourcesTypeRoute
@@ -102,8 +116,10 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/configfilter': typeof ConfigfilterRoute
   '/deployments': typeof DeploymentsRouteWithChildren
+  '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
   '/tokens': typeof TokensRouteWithChildren
+  '/traces': typeof TracesRoute
   '/configfilter/editor': typeof ConfigfilterEditorRoute
   '/deployments/$agentId': typeof DeploymentsAgentIdRoute
   '/resources/$type': typeof ResourcesTypeRoute
@@ -117,8 +133,10 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/configfilter': typeof ConfigfilterRoute
   '/deployments': typeof DeploymentsRouteWithChildren
+  '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
   '/tokens': typeof TokensRouteWithChildren
+  '/traces': typeof TracesRoute
   '/configfilter_/editor': typeof ConfigfilterEditorRoute
   '/deployments/$agentId': typeof DeploymentsAgentIdRoute
   '/resources/$type': typeof ResourcesTypeRoute
@@ -133,8 +151,10 @@ export interface FileRouteTypes {
     | '/about'
     | '/configfilter'
     | '/deployments'
+    | '/logs'
     | '/metrics'
     | '/tokens'
+    | '/traces'
     | '/configfilter/editor'
     | '/deployments/$agentId'
     | '/resources/$type'
@@ -147,8 +167,10 @@ export interface FileRouteTypes {
     | '/about'
     | '/configfilter'
     | '/deployments'
+    | '/logs'
     | '/metrics'
     | '/tokens'
+    | '/traces'
     | '/configfilter/editor'
     | '/deployments/$agentId'
     | '/resources/$type'
@@ -161,8 +183,10 @@ export interface FileRouteTypes {
     | '/about'
     | '/configfilter'
     | '/deployments'
+    | '/logs'
     | '/metrics'
     | '/tokens'
+    | '/traces'
     | '/configfilter_/editor'
     | '/deployments/$agentId'
     | '/resources/$type'
@@ -176,8 +200,10 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   ConfigfilterRoute: typeof ConfigfilterRoute
   DeploymentsRoute: typeof DeploymentsRouteWithChildren
+  LogsRoute: typeof LogsRoute
   MetricsRoute: typeof MetricsRoute
   TokensRoute: typeof TokensRouteWithChildren
+  TracesRoute: typeof TracesRoute
   ConfigfilterEditorRoute: typeof ConfigfilterEditorRoute
   ResourcesTypeRoute: typeof ResourcesTypeRoute
   TokensCreateRoute: typeof TokensCreateRoute
@@ -186,6 +212,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/traces': {
+      id: '/traces'
+      path: '/traces'
+      fullPath: '/traces'
+      preLoaderRoute: typeof TracesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tokens': {
       id: '/tokens'
       path: '/tokens'
@@ -198,6 +231,13 @@ declare module '@tanstack/react-router' {
       path: '/metrics'
       fullPath: '/metrics'
       preLoaderRoute: typeof MetricsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/logs': {
+      id: '/logs'
+      path: '/logs'
+      fullPath: '/logs'
+      preLoaderRoute: typeof LogsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/deployments': {
@@ -301,8 +341,10 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   ConfigfilterRoute: ConfigfilterRoute,
   DeploymentsRoute: DeploymentsRouteWithChildren,
+  LogsRoute: LogsRoute,
   MetricsRoute: MetricsRoute,
   TokensRoute: TokensRouteWithChildren,
+  TracesRoute: TracesRoute,
   ConfigfilterEditorRoute: ConfigfilterEditorRoute,
   ResourcesTypeRoute: ResourcesTypeRoute,
   TokensCreateRoute: TokensCreateRoute,

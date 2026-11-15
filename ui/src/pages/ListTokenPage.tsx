@@ -179,7 +179,6 @@ export const TokenPage = () => {
     <Box style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <PageHeader
         title="API tokens"
-        subtitle="Bootstrap tokens collectors use to join the fleet."
         actions={<Button component={Link} to="/tokens/create" rightSection={<ArrowRightIcon />}>Create token</Button>}
       />
       <Table<BootstrapToken> data={tokensState} columns={tokenColumns} rowKey="ID" />

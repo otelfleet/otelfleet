@@ -93,7 +93,7 @@ export const OverviewPage = () => {
 
     return (
         <Stack gap="lg" style={{ flex: 1, minHeight: 0 }}>
-            <PageHeader title="Overview" subtitle="Collector connectivity and recent fleet events." />
+            <PageHeader title="Overview" />
 
             <SimpleGrid cols={{ base: 1, sm: 3 }}>
                 <StatCard label="Collectors configured" value={collectorCount} />

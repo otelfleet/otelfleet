@@ -185,12 +185,10 @@ export function DetailsTab({ agent }: { agent: CollectorDescription | null }) {
         <Stack gap="md">
             <AttributesTable
                 title="Identifying Attributes"
-                description="Attributes that uniquely identify the agent (e.g., service.name, service.instance.id)"
                 attributes={agent.identifyingAttributes}
             />
             <AttributesTable
                 title="Non-Identifying Attributes"
-                description="Attributes that describe the agent's environment (e.g., os.type, host.arch)"
                 attributes={agent.nonIdentifyingAttributes}
             />
             <CapabilitiesCard capabilities={agent.capabilities} />
@@ -223,15 +221,13 @@ function formatAnyValue(value: AnyValue | undefined): string {
     }
 }
 
-function AttributesTable({ title, description, attributes }: {
+function AttributesTable({ title, attributes }: {
     title: string;
-    description: string;
     attributes: KeyValue[];
 }) {
     return (
         <Paper p="md" withBorder>
-            <Title order={4} mb="xs">{title}</Title>
-            <Text size="sm" c="dimmed" mb="md">{description}</Text>
+            <Title order={4} mb="md">{title}</Title>
             {attributes.length === 0 ? (
                 <Text size="sm" c="dimmed">No attributes available</Text>
             ) : (
@@ -265,8 +261,7 @@ function AttributesTable({ title, description, attributes }: {
 function CapabilitiesCard({ capabilities }: { capabilities: string[] }) {
     return (
         <Paper p="md" withBorder>
-            <Title order={4} mb="xs">Capabilities</Title>
-            <Text size="sm" c="dimmed" mb="md">Features and capabilities supported by this agent</Text>
+            <Title order={4} mb="md">Capabilities</Title>
             {capabilities.length === 0 ? (
                 <Text size="sm" c="dimmed">No capabilities reported</Text>
             ) : (

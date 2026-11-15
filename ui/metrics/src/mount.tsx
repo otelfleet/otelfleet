@@ -1,26 +1,35 @@
+import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { MetricsIsland, MountFn } from './contract';
-import { IslandRoot, type Subscriber } from './IslandRoot';
+import type { Island, MountFn } from './contract';
 
-export const mount: MountFn = (el, initial) => {
-  let current = initial;
-  let subscriber: Subscriber | undefined;
-  const subscribe = (fn: Subscriber) => {
-    subscriber = fn;
-    fn(current);
-  };
-  const root = createRoot(el);
-  root.render(<IslandRoot initial={initial} subscribe={subscribe} />);
+export type Subscriber<O> = (opts: O) => void;
 
-  const island: MetricsIsland = {
-    update(opts) {
-      current = { ...current, ...opts };
-      subscriber?.(current);
-    },
-    unmount() {
-      subscriber = undefined;
-      root.unmount();
-    },
+export interface IslandRootProps<O> {
+  initial: O;
+  subscribe: (fn: Subscriber<O>) => void;
+}
+
+export function createMount<O>(Root: ComponentType<IslandRootProps<O>>): MountFn<O> {
+  return (el, initial) => {
+    let current = initial;
+    let subscriber: Subscriber<O> | undefined;
+    const subscribe = (fn: Subscriber<O>) => {
+      subscriber = fn;
+      fn(current);
+    };
+    const root = createRoot(el);
+    root.render(<Root initial={initial} subscribe={subscribe} />);
+
+    const island: Island<O> = {
+      update(opts) {
+        current = { ...current, ...opts };
+        subscriber?.(current);
+      },
+      unmount() {
+        subscriber = undefined;
+        root.unmount();
+      },
+    };
+    return island;
   };
-  return island;
-};
+}

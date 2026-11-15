@@ -24,7 +24,7 @@ export const WithPanel: Story = {
   args: {
     children: (
       <>
-        <PageHeader title="Overview" subtitle="Collector connectivity and recent fleet events." />
+        <PageHeader title="Overview" />
         <Paper p="md" style={{ flex: 1 }}>
           <Text c="dimmed">Data panels stay on a solid base background.</Text>
         </Paper>

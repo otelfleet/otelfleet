@@ -1,25 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { MountOptions } from './contract';
-import { newFetchFn } from './fetch';
+import { useMemo } from 'react';
+import type { MetricsMountOptions } from './contract';
+import { prometheusDatasource } from './datasource';
+import type { IslandRootProps } from './mount';
 import { IslandProviders } from './providers';
 import { MetricsDashboard } from './MetricsDashboard';
+import { useIslandOptions } from './useIslandOptions';
 
-export type Subscriber = (opts: MountOptions) => void;
-
-export interface IslandRootProps {
-  initial: MountOptions;
-  subscribe: (fn: Subscriber) => void;
-}
-
-export function IslandRoot({ initial, subscribe }: IslandRootProps) {
-  const [opts, setOpts] = useState(initial);
-  useEffect(() => subscribe(setOpts), [subscribe]);
-
-  const { onUnauthenticated } = opts;
-  const fetchFn = useMemo(() => newFetchFn(onUnauthenticated), [onUnauthenticated]);
-
+export function MetricsIslandRoot(props: IslandRootProps<MetricsMountOptions>) {
+  const [opts, fetchFn] = useIslandOptions(props);
+  const datasources = useMemo(() => [prometheusDatasource(opts.prometheusUrl)], [opts.prometheusUrl]);
   return (
-    <IslandProviders colorScheme={opts.colorScheme} prometheusUrl={opts.prometheusUrl} fetchFn={fetchFn}>
+    <IslandProviders colorScheme={opts.colorScheme} datasources={datasources} fetchFn={fetchFn}>
       <MetricsDashboard prometheusUrl={opts.prometheusUrl} />
     </IslandProviders>
   );

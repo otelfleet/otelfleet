@@ -188,8 +188,7 @@ function DetailsTab({ token }: { token: BootstrapToken | null }) {
             </Paper>
 
             <Paper p="md" withBorder>
-                <Title order={4} mb="xs">Labels</Title>
-                <Text size="sm" c="dimmed" mb="md">Key-value pairs associated with this token</Text>
+                <Title order={4} mb="md">Labels</Title>
                 {labelEntries.length === 0 ? (
                     <Text size="sm" c="dimmed">No labels defined</Text>
                 ) : (

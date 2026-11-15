@@ -1,13 +1,20 @@
 import type { Meta, StoryObj } from '@storybook/tanstack-react';
 import { expect, within } from 'storybook/test';
-import { MetricsIslandHost } from './MetricsIslandHost';
+import type { MetricsMountOptions } from '../../metrics/src/contract';
+import { IslandHost } from './IslandHost';
 import { loadFailing, loadNever, loadStub } from './stubIsland';
 
+const MetricsIslandHost = IslandHost<MetricsMountOptions>;
+
 const meta = {
-  title: 'Metrics/MetricsIslandHost',
+  title: 'Metrics/IslandHost',
   component: MetricsIslandHost,
   parameters: { layout: 'fullscreen' },
-  args: { prometheusUrl: 'http://localhost:8080/prometheus' },
+  args: {
+    load: loadStub<MetricsMountOptions>('Metrics'),
+    options: { prometheusUrl: 'http://localhost:8080/prometheus' },
+    errorTitle: 'Could not load metrics',
+  },
   decorators: [
     (Story) => (
       <div style={{ display: 'flex', flexDirection: 'column', height: '60vh' }}>
@@ -31,7 +38,6 @@ export const LoadError: Story = {
 };
 
 export const Mounted: Story = {
-  args: { load: loadStub },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByText(/Metrics island mounted/)).toBeInTheDocument();
   },

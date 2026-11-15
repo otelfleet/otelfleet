@@ -32,7 +32,7 @@ export const Default: Story = {
     ),
     children: (
       <PageColumn>
-        <PageHeader title="Overview" subtitle="Collector connectivity and recent fleet events." />
+        <PageHeader title="Overview" />
         <Paper p="md" style={{ flex: 1 }}>
           <Text c="dimmed">Page content</Text>
         </Paper>

@@ -1,14 +1,25 @@
 export type ColorScheme = 'light' | 'dark';
 
-export interface MountOptions {
-  prometheusUrl: string;
+interface BaseMountOptions {
   colorScheme: ColorScheme;
   onUnauthenticated: () => void;
 }
 
-export interface MetricsIsland {
-  update(opts: Partial<MountOptions>): void;
+export interface MetricsMountOptions extends BaseMountOptions {
+  prometheusUrl: string;
+}
+
+export interface LogsMountOptions extends BaseMountOptions {
+  victoriaLogsUrl: string;
+}
+
+export interface TracesMountOptions extends BaseMountOptions {
+  victoriaTracesUrl: string;
+}
+
+export interface Island<O> {
+  update(opts: Partial<O>): void;
   unmount(): void;
 }
 
-export type MountFn = (el: HTMLElement, opts: MountOptions) => MetricsIsland;
+export type MountFn<O> = (el: HTMLElement, opts: O) => Island<O>;

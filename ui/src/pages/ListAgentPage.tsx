@@ -67,7 +67,7 @@ export const AgentPage = () => {
 
     return (
         <>
-            <PageHeader title="Deployments" subtitle="OpenTelemetry collectors managed by this fleet." />
+            <PageHeader title="Deployments" />
             <Table<CollectorView>
                 data={agentsState}
                 columns={agentColumns}
