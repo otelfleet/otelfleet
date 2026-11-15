@@ -15,6 +15,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/auth/oidc"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
+	"github.com/otelfleet/otelfleet/pkg/plugin"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/services/authorization"
 	deployment_svc "github.com/otelfleet/otelfleet/pkg/services/deployment"
@@ -22,6 +23,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/services/lsp"
 	"github.com/otelfleet/otelfleet/pkg/services/opamp"
 	"github.com/otelfleet/otelfleet/pkg/services/otlp"
+	pluginsvc "github.com/otelfleet/otelfleet/pkg/services/plugin"
 	"github.com/otelfleet/otelfleet/pkg/services/resource"
 	storagesvc "github.com/otelfleet/otelfleet/pkg/services/storage"
 	"github.com/otelfleet/otelfleet/pkg/services/ui"
@@ -155,11 +157,57 @@ func (o *OtelFleet) setupModuleManager() error {
 		return uiSvc, nil
 	})
 
+	o.RegisterModuleInvisible(su.MetricsPlugin, func() (services.Service, error) {
+		svc, err := pluginsvc.New(pluginsvc.Options{
+			Kind:           plugin.KindMetrics,
+			Config:         o.cfg.StorageConfig.EmbeddedMetrics(),
+			Logger:         o.logger.With("service", su.MetricsPlugin.Str()),
+			TracerProvider: o.tracers.Provider(su.MetricsPlugin),
+		})
+		if err != nil {
+			return nil, err
+		}
+		o.metricsPlugin = svc
+		return svc, nil
+	})
+
+	o.RegisterModuleInvisible(su.LogsPlugin, func() (services.Service, error) {
+		svc, err := pluginsvc.New(pluginsvc.Options{
+			Kind:           plugin.KindLogs,
+			Config:         o.cfg.StorageConfig.EmbeddedLogs(),
+			Logger:         o.logger.With("service", su.LogsPlugin.Str()),
+			TracerProvider: o.tracers.Provider(su.LogsPlugin),
+		})
+		if err != nil {
+			return nil, err
+		}
+		o.logsPlugin = svc
+		return svc, nil
+	})
+
+	o.RegisterModuleInvisible(su.TracesPlugin, func() (services.Service, error) {
+		svc, err := pluginsvc.New(pluginsvc.Options{
+			Kind:           plugin.KindTraces,
+			Config:         o.cfg.StorageConfig.EmbeddedTraces(),
+			Logger:         o.logger.With("service", su.TracesPlugin.Str()),
+			TracerProvider: o.tracers.Provider(su.TracesPlugin),
+		})
+		if err != nil {
+			return nil, err
+		}
+		o.tracesPlugin = svc
+		return svc, nil
+	})
+
 	o.RegisterModule(su.OTLP, func() (services.Service, error) {
 		otlpSvc := otlp.NewServer(
 			o.cfg.OTLP,
 			o.autenticator,
-			o.store.Appender(),
+			otlp.Sinks{
+				Metrics: o.metricsPlugin.Ingester(),
+				Logs:    o.logsPlugin.Ingester(),
+				Traces:  o.tracesPlugin.Ingester(),
+			},
 		)
 		return otlpSvc, nil
 	})
@@ -229,7 +277,10 @@ func (o *OtelFleet) setupModuleManager() error {
 		su.Events:            {su.ServerService, su.Storage},
 		su.Resource:          {su.ServerService, su.Storage},
 		su.UI:                {su.ServerService, su.Authenticate},
-		su.OTLP:              {su.Authorization, su.ServerService, su.Storage},
+		su.OTLP:              {su.Authorization, su.ServerService, su.Storage, su.MetricsPlugin, su.LogsPlugin, su.TracesPlugin},
+		su.MetricsPlugin:     {su.ServerService},
+		su.LogsPlugin:        {su.ServerService},
+		su.TracesPlugin:      {su.ServerService},
 		su.LSP:               {su.ServerService},
 	}
 

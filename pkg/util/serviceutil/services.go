@@ -31,6 +31,12 @@ func (s Module) Name() string {
 		return "UI"
 	case OTLP:
 		return "OTLP"
+	case MetricsPlugin:
+		return "MetricsPlugin"
+	case LogsPlugin:
+		return "LogsPlugin"
+	case TracesPlugin:
+		return "TracesPlugin"
 	case Resource:
 		return "DataPlane"
 	case Events:
@@ -62,7 +68,10 @@ const (
 	// UI serves the web UI.
 	UI Module = "ui"
 	// Embedded OTLP service, for connected collector reported self-telemetry
-	OTLP Module = "otlp"
+	OTLP          Module = "otlp"
+	MetricsPlugin Module = "metrics-plugin"
+	LogsPlugin    Module = "logs-plugin"
+	TracesPlugin  Module = "traces-plugin"
 	// Resource server is the API over the first class resources in the data layer.
 	// Probably worth renaming.
 	Resource Module = "resource"

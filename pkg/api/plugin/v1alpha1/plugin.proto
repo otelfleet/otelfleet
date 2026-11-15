@@ -1,0 +1,26 @@
+syntax="proto3";
+
+package plugin.v1alpha1;
+
+import "google/protobuf/duration.proto";
+
+option go_package = "github.com/otelfleet/otelfleet/pkg/api/plugin/v1alpha1";
+
+service Plugin {
+    rpc Start(StartRequest) returns (StartResponse);
+    rpc Stop(StopRequest) returns (StopResponse);
+}
+
+message StartRequest {
+    string data_path = 1;
+    google.protobuf.Duration retention = 2;
+    string socket_path = 3;
+}
+
+message StartResponse {
+    string version = 1;
+}
+
+message StopRequest {}
+
+message StopResponse {}

@@ -9,7 +9,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
-	"github.com/otelfleet/otelfleet/pkg/storage/tsdb"
 	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 	coltracespb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
@@ -21,7 +20,7 @@ const (
 )
 
 type Server struct {
-	traceServer   *TracesServer
+	tracesServer  *TracesServer
 	metricsServer *MetricsServer
 	logsServer    *LogsServer
 
@@ -36,12 +35,12 @@ var _ otelfleet_svc.GRPCService = (*Server)(nil)
 func NewServer(
 	config *config.OTLPConfig,
 	authenticator authenticator.Authenticator,
-	appender tsdb.Appender,
+	sinks Sinks,
 ) *Server {
 	s := &Server{
-		traceServer:   &TracesServer{},
-		metricsServer: newMetricsServer(appender),
-		logsServer:    &LogsServer{},
+		tracesServer:  newTracesServer(sinks.Traces),
+		metricsServer: newMetricsServer(sinks.Metrics),
+		logsServer:    newLogsServer(sinks.Logs),
 		config:        config,
 		authenticator: authenticator,
 	}
@@ -66,7 +65,7 @@ func (s *Server) stop(error) error {
 func (s *Server) ConfigureGRPC(reg otelfleet_svc.GRPCRegistrar) {
 	reg = reg.WithAuth(otelfleet_svc.AuthPolicy{Authenticator: s.authenticator})
 	reg.RegisterService(&colmetricspb.MetricsService_ServiceDesc, s.metricsServer)
-	reg.RegisterService(&coltracespb.TraceService_ServiceDesc, s.traceServer)
+	reg.RegisterService(&coltracespb.TraceService_ServiceDesc, s.tracesServer)
 	reg.RegisterService(&collogspb.LogsService_ServiceDesc, s.logsServer)
 }
 
@@ -77,14 +76,14 @@ func (s *Server) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
 	}
 	register(
 		path.Join(s.config.BasePath, s.config.MetricsAPIPath),
-		http.HandlerFunc(s.metricsServer.handleMetricsPost),
+		http.HandlerFunc(s.metricsServer.signal.handlePost),
 	)
 	register(
 		path.Join(s.config.BasePath, s.config.LogsAPIPath),
-		http.HandlerFunc(s.logsServer.handleLogsPost),
+		http.HandlerFunc(s.logsServer.signal.handlePost),
 	)
 	register(
 		path.Join(s.config.BasePath, s.config.TraceAPIPath),
-		http.HandlerFunc(s.traceServer.handleTracePost),
+		http.HandlerFunc(s.tracesServer.signal.handlePost),
 	)
 }

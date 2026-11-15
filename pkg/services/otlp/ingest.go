@@ -1,0 +1,40 @@
+package otlp
+
+import (
+	"context"
+	"errors"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+// Ingester receives OTLP protobuf bodies compressed per contentEncoding.
+// Delivery is best effort; ErrUnavailable tells exporters to retry.
+type Ingester interface {
+	Ingest(ctx context.Context, body []byte, contentEncoding string) error
+}
+
+// Sinks with a nil Ingester accept and discard that signal.
+type Sinks struct {
+	Metrics Ingester
+	Logs    Ingester
+	Traces  Ingester
+}
+
+var (
+	ErrInvalid     = errors.New("invalid payload")
+	ErrUnavailable = errors.New("ingest unavailable")
+)
+
+func ingestStatus(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrInvalid):
+		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, ErrUnavailable):
+		return status.Error(codes.Unavailable, err.Error())
+	default:
+		return status.Error(codes.Internal, err.Error())
+	}
+}

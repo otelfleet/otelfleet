@@ -1,49 +1,174 @@
 package config_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
-func TestStorageConfigValidateTSDB(t *testing.T) {
+func writePlugin(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("#!/bin/sh\n"), mode))
+}
+
+var pluginKinds = []string{"metrics", "logs", "traces"}
+
+func embeddedPlugin(kind string, b *config.StorageConfigPlugin) *config.StorageConfigEmbedded {
+	switch kind {
+	case "logs":
+		return &config.StorageConfigEmbedded{Logs: b}
+	case "traces":
+		return &config.StorageConfigEmbedded{Traces: b}
+	}
+	return &config.StorageConfigEmbedded{Metrics: b}
+}
+
+func embeddedPluginOf(kind string, cfg *config.StorageConfig) *config.StorageConfigPlugin {
+	switch kind {
+	case "logs":
+		return cfg.EmbeddedLogs()
+	case "traces":
+		return cfg.EmbeddedTraces()
+	}
+	return cfg.EmbeddedMetrics()
+}
+
+func TestStorageConfigValidateEmbedded(t *testing.T) {
+	plugin := filepath.Join(t.TempDir(), "plugin")
+	writePlugin(t, plugin, 0o755)
 	file := &config.StorageConfigFilesystem{Path: "./kv"}
-	for _, tc := range []struct {
-		name    string
-		cfg     config.StorageConfig
-		wantErr bool
-	}{
-		{
-			name: "valid",
-			cfg:  config.StorageConfig{File: file, TSDB: &config.StorageConfigTSDB{Path: "./tsdb", Retention: 24 * time.Hour}},
-		},
-		{
-			name:    "missing file storage",
-			cfg:     config.StorageConfig{Client: &config.StorageConfigClient{HttpAddr: "x:1"}, TSDB: &config.StorageConfigTSDB{Path: "./tsdb", Retention: 24 * time.Hour}},
-			wantErr: true,
-		},
-		{
-			name:    "missing path",
-			cfg:     config.StorageConfig{File: file, TSDB: &config.StorageConfigTSDB{Retention: 24 * time.Hour}},
-			wantErr: true,
-		},
-		{
-			name:    "retention below minimum",
-			cfg:     config.StorageConfig{File: file, TSDB: &config.StorageConfigTSDB{Path: "./tsdb", Retention: time.Hour}},
-			wantErr: true,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			err := tc.cfg.Validate()
-			if tc.wantErr {
-				assert.Error(t, err)
-				return
+	for _, kind := range pluginKinds {
+		embedded := func(path string, retention time.Duration) *config.StorageConfigEmbedded {
+			return embeddedPlugin(kind, &config.StorageConfigPlugin{Path: path, Retention: retention, Plugin: plugin})
+		}
+		for _, tc := range []struct {
+			name    string
+			cfg     config.StorageConfig
+			wantErr bool
+		}{
+			{
+				name: "valid",
+				cfg:  config.StorageConfig{File: file, Embedded: embedded("./data", 24*time.Hour)},
+			},
+			{
+				name: "no plugins",
+				cfg:  config.StorageConfig{File: file, Embedded: &config.StorageConfigEmbedded{}},
+			},
+			{
+				name:    "missing file storage",
+				cfg:     config.StorageConfig{Client: &config.StorageConfigClient{HttpAddr: "x:1"}, Embedded: embedded("./data", 24*time.Hour)},
+				wantErr: true,
+			},
+			{
+				name:    "missing path",
+				cfg:     config.StorageConfig{File: file, Embedded: embedded("", 24*time.Hour)},
+				wantErr: true,
+			},
+			{
+				name:    "retention below minimum",
+				cfg:     config.StorageConfig{File: file, Embedded: embedded("./data", time.Hour)},
+				wantErr: true,
+			},
+		} {
+			t.Run(kind+" "+tc.name, func(t *testing.T) {
+				err := tc.cfg.Validate()
+				if tc.wantErr {
+					assert.Error(t, err)
+					return
+				}
+				assert.NoError(t, err)
+			})
+		}
+	}
+}
+
+func TestStorageConfigPluginResolution(t *testing.T) {
+	for _, kind := range pluginKinds {
+		newCfg := func(plugin string) *config.StorageConfig {
+			return &config.StorageConfig{
+				File: &config.StorageConfigFilesystem{Path: "./kv"},
+				Embedded: embeddedPlugin(kind, &config.StorageConfigPlugin{
+					Path: "./data", Retention: 24 * time.Hour, Plugin: plugin,
+				}),
 			}
-			assert.NoError(t, err)
+		}
+
+		t.Run(kind+" empty resolves to cwd plugins dir", func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+			cwd, err := os.Getwd()
+			require.NoError(t, err)
+			want := filepath.Join(cwd, "plugins", "plugin_"+kind)
+			writePlugin(t, want, 0o755)
+
+			cfg := newCfg("")
+			require.NoError(t, cfg.Validate())
+			assert.Equal(t, want, embeddedPluginOf(kind, cfg).Plugin)
+		})
+
+		t.Run(kind+" explicit path kept", func(t *testing.T) {
+			plugin := filepath.Join(t.TempDir(), "custom")
+			writePlugin(t, plugin, 0o755)
+			cfg := newCfg(plugin)
+			require.NoError(t, cfg.Validate())
+			assert.Equal(t, plugin, embeddedPluginOf(kind, cfg).Plugin)
+		})
+
+		t.Run(kind+" missing plugin fails", func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			assert.Error(t, newCfg("").Validate())
+			assert.Error(t, newCfg(filepath.Join(t.TempDir(), "missing")).Validate())
+		})
+
+		t.Run(kind+" non-executable plugin fails", func(t *testing.T) {
+			plugin := filepath.Join(t.TempDir(), "plain")
+			writePlugin(t, plugin, 0o644)
+			assert.Error(t, newCfg(plugin).Validate())
 		})
 	}
+}
+
+func TestStorageConfigYAML(t *testing.T) {
+	t.Run("embedded plugins", func(t *testing.T) {
+		cfg := &config.Config{}
+		require.NoError(t, yaml.Unmarshal([]byte(`
+storage:
+  file:
+    path: ./kv
+  embedded:
+    metrics:
+      path: ./tsdb
+      retention: 720h
+    logs:
+      path: ./logs
+      retention: 168h
+      plugin: /opt/plugin_logs
+    traces:
+      path: ./traces
+      retention: 168h
+`), cfg))
+		assert.Equal(t, &config.StorageConfigPlugin{Path: "./tsdb", Retention: 720 * time.Hour}, cfg.StorageConfig.EmbeddedMetrics())
+		assert.Equal(t, &config.StorageConfigPlugin{Path: "./logs", Retention: 168 * time.Hour, Plugin: "/opt/plugin_logs"}, cfg.StorageConfig.EmbeddedLogs())
+		assert.Equal(t, &config.StorageConfigPlugin{Path: "./traces", Retention: 168 * time.Hour}, cfg.StorageConfig.EmbeddedTraces())
+	})
+
+	t.Run("tsdb rejected", func(t *testing.T) {
+		cfg := &config.Config{}
+		assert.Error(t, yaml.Unmarshal([]byte(`
+storage:
+  file:
+    path: ./kv
+  tsdb:
+    path: ./tsdb
+`), cfg))
+	})
 }
 
 func TestSanitizeGatewayDefaults(t *testing.T) {
@@ -88,9 +213,43 @@ func TestSanitizeGatewayDefaults(t *testing.T) {
 	}
 }
 
-func TestSanitizeEnablesTSDB(t *testing.T) {
-	cfg := &config.Config{}
-	cfg.Sanitize()
-	assert.True(t, cfg.StorageConfig.TSDBEnabled())
-	assert.NoError(t, cfg.StorageConfig.Validate())
+func TestSanitizeStorageDefaults(t *testing.T) {
+	t.Run("zero config enables embedded plugins", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		cwd, err := os.Getwd()
+		require.NoError(t, err)
+		for _, kind := range pluginKinds {
+			writePlugin(t, filepath.Join(cwd, "plugins", "plugin_"+kind), 0o755)
+		}
+
+		cfg := &config.Config{}
+		cfg.Sanitize()
+		require.NotNil(t, cfg.StorageConfig.EmbeddedMetrics())
+		require.NotNil(t, cfg.StorageConfig.EmbeddedLogs())
+		assert.Equal(t, "./otelfleet.logs", cfg.StorageConfig.EmbeddedLogs().Path)
+		assert.Equal(t, 7*24*time.Hour, cfg.StorageConfig.EmbeddedLogs().Retention)
+		require.NotNil(t, cfg.StorageConfig.EmbeddedTraces())
+		assert.Equal(t, "./otelfleet.traces", cfg.StorageConfig.EmbeddedTraces().Path)
+		assert.Equal(t, 7*24*time.Hour, cfg.StorageConfig.EmbeddedTraces().Retention)
+		assert.NoError(t, cfg.StorageConfig.Validate())
+	})
+
+	t.Run("explicit storage without embedded disables it", func(t *testing.T) {
+		cfg := &config.Config{StorageConfig: &config.StorageConfig{File: &config.StorageConfigFilesystem{Path: "./kv"}}}
+		cfg.Sanitize()
+		assert.Nil(t, cfg.StorageConfig.EmbeddedMetrics())
+		assert.Nil(t, cfg.StorageConfig.EmbeddedLogs())
+		assert.Nil(t, cfg.StorageConfig.EmbeddedTraces())
+	})
+
+	t.Run("explicit embedded without logs or traces disables them", func(t *testing.T) {
+		cfg := &config.Config{StorageConfig: &config.StorageConfig{
+			File:     &config.StorageConfigFilesystem{Path: "./kv"},
+			Embedded: &config.StorageConfigEmbedded{Metrics: &config.StorageConfigPlugin{Path: "./tsdb", Retention: 24 * time.Hour}},
+		}}
+		cfg.Sanitize()
+		assert.NotNil(t, cfg.StorageConfig.EmbeddedMetrics())
+		assert.Nil(t, cfg.StorageConfig.EmbeddedLogs())
+		assert.Nil(t, cfg.StorageConfig.EmbeddedTraces())
+	})
 }

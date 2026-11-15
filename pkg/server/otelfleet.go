@@ -33,6 +33,7 @@ import (
 	logutil "github.com/otelfleet/otelfleet/pkg/logutil"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/services/opamp"
+	pluginsvc "github.com/otelfleet/otelfleet/pkg/services/plugin"
 	storagesvc "github.com/otelfleet/otelfleet/pkg/services/storage"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util/connectutil"
@@ -73,7 +74,10 @@ type OtelFleet struct {
 	tokenStore object.KeyValue[*bootstrapv1alpha1.BootstrapToken]
 	deployMgr  deployment.Manager
 
-	opampServer *opamp.Server
+	opampServer   *opamp.Server
+	metricsPlugin *pluginsvc.Service
+	logsPlugin    *pluginsvc.Service
+	tracesPlugin  *pluginsvc.Service
 
 	serviceMap map[string]services.Service
 	server     *server.Server

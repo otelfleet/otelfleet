@@ -6,12 +6,15 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"os"
 	stdpath "path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/otelfleet/otelfleet/pkg/logutil"
+	"gopkg.in/yaml.v3"
 )
 
 type Config struct {
@@ -59,9 +62,19 @@ func (c *Config) Sanitize() {
 			File: &StorageConfigFilesystem{
 				Path: "./otelfleet.kv",
 			},
-			TSDB: &StorageConfigTSDB{
-				Path:      "./otelfleet.tsdb",
-				Retention: defaultTSDBRetention,
+			Embedded: &StorageConfigEmbedded{
+				Metrics: &StorageConfigPlugin{
+					Path:      "./otelfleet.tsdb",
+					Retention: defaultMetricsRetention,
+				},
+				Logs: &StorageConfigPlugin{
+					Path:      "./otelfleet.logs",
+					Retention: defaultLogsRetention,
+				},
+				Traces: &StorageConfigPlugin{
+					Path:      "./otelfleet.traces",
+					Retention: defaultTracesRetention,
+				},
 			},
 		}
 	}
@@ -254,13 +267,50 @@ func (u *UIConfig) Validate() error {
 }
 
 type StorageConfig struct {
-	File   *StorageConfigFilesystem `yaml:"file,omitempty"`
-	Client *StorageConfigClient     `yaml:"client,omitempty"`
-	TSDB   *StorageConfigTSDB       `yaml:"tsdb,omitempty"`
+	File     *StorageConfigFilesystem `yaml:"file,omitempty"`
+	Client   *StorageConfigClient     `yaml:"client,omitempty"`
+	Embedded *StorageConfigEmbedded   `yaml:"embedded,omitempty"`
 }
 
-func (s *StorageConfig) TSDBEnabled() bool {
-	return s.TSDB != nil
+func (s *StorageConfig) UnmarshalYAML(node *yaml.Node) error {
+	if hasMappingKey(node, "tsdb") {
+		return errors.New("storage.tsdb is no longer supported, use storage.embedded.metrics")
+	}
+	type plain StorageConfig
+	return node.Decode((*plain)(s))
+}
+
+func hasMappingKey(node *yaml.Node, key string) bool {
+	if node.Kind != yaml.MappingNode {
+		return false
+	}
+	for i := 0; i < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *StorageConfig) EmbeddedMetrics() *StorageConfigPlugin {
+	if s.Embedded == nil {
+		return nil
+	}
+	return s.Embedded.Metrics
+}
+
+func (s *StorageConfig) EmbeddedLogs() *StorageConfigPlugin {
+	if s.Embedded == nil {
+		return nil
+	}
+	return s.Embedded.Logs
+}
+
+func (s *StorageConfig) EmbeddedTraces() *StorageConfigPlugin {
+	if s.Embedded == nil {
+		return nil
+	}
+	return s.Embedded.Traces
 }
 
 func (s *StorageConfig) Validate() error {
@@ -280,11 +330,11 @@ func (s *StorageConfig) Validate() error {
 			return err
 		}
 	}
-	if s.TSDB != nil {
+	if s.Embedded != nil {
 		if s.File == nil {
-			return errors.New("storage tsdb requires file storage")
+			return errors.New("storage embedded requires file storage")
 		}
-		if err := s.TSDB.Validate(); err != nil {
+		if err := s.Embedded.Validate(); err != nil {
 			return err
 		}
 	}
@@ -302,22 +352,80 @@ func (s *StorageConfigFilesystem) Validate() error {
 	return nil
 }
 
-const (
-	defaultTSDBRetention = 30 * 24 * time.Hour
-	minTSDBRetention     = 24 * time.Hour
-)
-
-type StorageConfigTSDB struct {
-	Path      string        `yaml:"path"`
-	Retention time.Duration `yaml:"retention"`
+// StorageConfigEmbedded runs storage plugins as processes of otelfleet.
+// Quick start only, not for production.
+type StorageConfigEmbedded struct {
+	Metrics *StorageConfigPlugin `yaml:"metrics,omitempty"`
+	Logs    *StorageConfigPlugin `yaml:"logs,omitempty"`
+	Traces  *StorageConfigPlugin `yaml:"traces,omitempty"`
 }
 
-func (s *StorageConfigTSDB) Validate() error {
-	if s.Path == "" {
-		return errors.New("storage tsdb path must be set")
+func (s *StorageConfigEmbedded) Validate() error {
+	if s.Metrics != nil {
+		if err := s.Metrics.validate("metrics"); err != nil {
+			return fmt.Errorf("storage embedded metrics: %w", err)
+		}
 	}
-	if s.Retention < minTSDBRetention {
-		return fmt.Errorf("storage tsdb retention must be at least %s, got %s", minTSDBRetention, s.Retention)
+	if s.Logs != nil {
+		if err := s.Logs.validate("logs"); err != nil {
+			return fmt.Errorf("storage embedded logs: %w", err)
+		}
+	}
+	if s.Traces != nil {
+		if err := s.Traces.validate("traces"); err != nil {
+			return fmt.Errorf("storage embedded traces: %w", err)
+		}
+	}
+	return nil
+}
+
+const (
+	defaultMetricsRetention = 30 * 24 * time.Hour
+	defaultLogsRetention    = 7 * 24 * time.Hour
+	defaultTracesRetention  = 7 * 24 * time.Hour
+	minPluginRetention      = 24 * time.Hour
+)
+
+type StorageConfigPlugin struct {
+	Path      string        `yaml:"path"`
+	Retention time.Duration `yaml:"retention"`
+	Plugin    string        `yaml:"plugin,omitempty"`
+}
+
+// validate resolves an empty Plugin to <cwd>/plugins/plugin_<kind>
+// and stores it back, so a later chdir does not change it.
+func (s *StorageConfigPlugin) validate(kind string) error {
+	if s.Path == "" {
+		return errors.New("path must be set")
+	}
+	if s.Retention < minPluginRetention {
+		return fmt.Errorf("retention must be at least %s, got %s", minPluginRetention, s.Retention)
+	}
+	if err := s.resolvePlugin(kind); err != nil {
+		return err
+	}
+	return checkExecutable(s.Plugin)
+}
+
+func (s *StorageConfigPlugin) resolvePlugin(kind string) error {
+	if s.Plugin != "" {
+		return nil
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("resolve plugin: %w", err)
+	}
+	s.Plugin = filepath.Join(cwd, "plugins", "plugin_"+kind)
+	return nil
+}
+
+func checkExecutable(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("plugin: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		return fmt.Errorf("plugin %s is not an executable file", path)
 	}
 	return nil
 }
@@ -360,7 +468,7 @@ func (c *OTLPConfig) Sanitize(gatewayAdvertiseAddress string) {
 		c.LogsAPIPath = "/v1/logs"
 	}
 	if c.TraceAPIPath == "" {
-		c.TraceAPIPath = "/v1/trace"
+		c.TraceAPIPath = "/v1/traces"
 	}
 }
 
