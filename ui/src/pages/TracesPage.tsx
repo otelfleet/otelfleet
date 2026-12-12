@@ -1,30 +1,34 @@
 import { useMemo } from 'react';
 import { Alert, Box, Center, Code, Loader } from '@mantine/core';
 import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons';
-import type { TracesMountOptions, MountFn } from '../../metrics/src/contract';
 import { apiBaseUrl } from '../api/auth';
 import { PageHeader } from '../components/page/PageHeader';
-import { IslandHost } from '../metrics/IslandHost';
-import { loadIsland } from '../metrics/loadIsland';
-import { useBackendAvailable, type BackendProbe, type BackendStatus } from '../metrics/useBackendAvailable';
+import { tempoDatasource } from '../observability/datasource';
+import { TracesDashboard } from '../observability/TracesDashboard';
+import { ObservabilityProvider } from '../observability/ObservabilityProvider';
+import { useBackendAvailable, type BackendProbe, type BackendStatus } from '../observability/useBackendAvailable';
 
 const defaultVictoriaTracesUrl = new URL('/victoriatraces', apiBaseUrl).toString();
-const loadTracesIsland = () => loadIsland('traces');
 
 export interface TracesPageProps {
   victoriaTracesUrl?: string;
   probe?: BackendProbe;
-  load?: () => Promise<MountFn<TracesMountOptions>>;
 }
 
-export function TracesPage({ victoriaTracesUrl = defaultVictoriaTracesUrl, probe, load = loadTracesIsland }: TracesPageProps) {
+export function TracesPage({ victoriaTracesUrl = defaultVictoriaTracesUrl, probe }: TracesPageProps) {
   const status = useBackendAvailable(`${victoriaTracesUrl}/-/healthy`, probe);
-  const options = useMemo(() => ({ victoriaTracesUrl }), [victoriaTracesUrl]);
+  const datasources = useMemo(() => [tempoDatasource(victoriaTracesUrl)], [victoriaTracesUrl]);
   return (
     <Box style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <PageHeader title="Traces" />
       {status === 'available'
-        ? <IslandHost load={load} options={options} errorTitle="Could not load traces" />
+        ? (
+          <ObservabilityProvider datasources={datasources}>
+            <Box style={{ flex: 1, minHeight: 0 }}>
+              <TracesDashboard />
+            </Box>
+          </ObservabilityProvider>
+        )
         : <TracesStatus status={status} />}
     </Box>
   );

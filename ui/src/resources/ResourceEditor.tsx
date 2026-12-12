@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type * as monacoNs from 'monaco-editor';
-import MonacoEditor, { type OnChange, type OnMount } from '@monaco-editor/react';
+import MonacoEditor, { type OnChange, type OnMount } from '../monaco';
 import { Box, Button, Group, TextInput, Paper, SegmentedControl } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useNavigate } from '@tanstack/react-router';

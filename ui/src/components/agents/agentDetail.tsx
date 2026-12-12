@@ -24,7 +24,7 @@ import {
     SegmentedControl,
     Select,
 } from '@mantine/core';
-import { DiffEditor } from '@monaco-editor/react';
+import { DiffEditor } from '../../monaco';
 import { ConfigViewer } from '../ConfigViewer';
 import { useMonacoTheme } from '../../hooks/useMonacoTheme';
 import { Tag } from '../Tag';

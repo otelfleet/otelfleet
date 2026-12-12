@@ -10,12 +10,25 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 const dirname = typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 
+// FIXME: @perses-dev/logs-table-plugin@0.4.1 imports ./ansiColors.css but does not ship it; this is its compiled copy.
+const logsTableAnsiColors = path.resolve(
+  dirname,
+  'node_modules/@perses-dev/logs-table-plugin/__mf/css/async/__federation_expose_LogsTable.eedb54d8.css',
+);
+
 // More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
 export default defineConfig({
   base: '/ui/',
   build: {
     outDir: path.resolve(dirname, '../pkg/services/ui/dist'),
     emptyOutDir: true,
+  },
+  resolve: {
+    alias: [
+      { find: /^\.\/ansiColors\.css$/, replacement: logsTableAnsiColors },
+      // FIXME: Perses deep-imports mdi-material-ui's CJS icons, which esbuild pre-bundling wraps as { default }.
+      { find: /^mdi-material-ui\/(?!esm\/)(.+)$/, replacement: 'mdi-material-ui/esm/$1' },
+    ],
   },
   plugins: [tanstackRouter({
     target: 'react',

@@ -1,7 +1,9 @@
 // Package plugin runs one embedded storage plugin per Service and
 // exposes it behind otelfleet auth.
 //
-// Single tenant: tenant headers are stripped from proxied requests. Only
+// FIXME: we don't handle ProjectID or AccountID yet.
+//
+// Only
 // allowlisted routes reach the plugin. Requests while the plugin is not
 // Running fail with ErrUnavailable / 503 and never block.
 package plugin

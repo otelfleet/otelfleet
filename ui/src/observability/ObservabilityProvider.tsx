@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { useComputedColorScheme } from '@mantine/core';
 import { ThemeProvider, createTheme } from '@mui/material';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ChartsProvider, SnackbarProvider, generateChartsTheme, getTheme } from '@perses-dev/components';
-import { FetchProvider, type FetchFn, type GlobalDatasourceResource } from '@perses-dev/client';
+import { FetchProvider, type GlobalDatasourceResource } from '@perses-dev/client';
 import { PluginRegistry, TimeRangeProvider, dynamicImportPluginLoader } from '@perses-dev/plugin-system';
 import { DatasourceStoreProvider, VariableProvider } from '@perses-dev/dashboards';
 import type { DurationString, TimeRangeValue } from '@perses-dev/spec';
@@ -14,8 +15,11 @@ import * as tempoPlugin from '@perses-dev/tempo-plugin';
 import * as traceTablePlugin from '@perses-dev/trace-table-plugin';
 import * as ganttChartPlugin from '@perses-dev/tracing-gantt-chart-plugin';
 import * as scatterChartPlugin from '@perses-dev/scatter-chart-plugin';
-import type { ColorScheme } from './contract';
+import { login } from '../api/auth';
 import { OtelfleetDatasourceApi } from './datasource';
+import { newFetchFn } from './fetch';
+
+type ColorScheme = 'light' | 'dark';
 
 const pluginLoader = dynamicImportPluginLoader([
   { resource: prometheusPlugin.getPluginModule(), importPlugin: () => import('@perses-dev/prometheus-plugin') },
@@ -35,7 +39,7 @@ const wellBackground: Record<ColorScheme, string> = {
 
 // getTheme shallow-spreads its options over the Perses palette, so the
 // background override is deep-merged afterwards to keep palette.mode.
-function newIslandTheme(colorScheme: ColorScheme) {
+function newPersesTheme(colorScheme: ColorScheme) {
   const background = { default: wellBackground[colorScheme], paper: wellBackground[colorScheme] };
   return createTheme(getTheme(colorScheme, {}, true), { palette: { background } });
 }
@@ -44,15 +48,20 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 0 } },
 });
 
-export interface IslandProvidersProps {
-  colorScheme: ColorScheme;
+const fetchFn = newFetchFn(login);
+
+export interface ObservabilityProviderProps {
   datasources: GlobalDatasourceResource[];
-  fetchFn: FetchFn;
   children: ReactNode;
 }
 
-export function IslandProviders({ colorScheme, datasources, fetchFn, children }: IslandProvidersProps) {
-  const muiTheme = useMemo(() => newIslandTheme(colorScheme), [colorScheme]);
+/**
+ * Required ancestor of every Perses component. Owns the time range shared by its
+ * descendants and resolves at most one datasource per kind.
+ */
+export function ObservabilityProvider({ datasources, children }: ObservabilityProviderProps) {
+  const colorScheme = useComputedColorScheme('light');
+  const muiTheme = useMemo(() => newPersesTheme(colorScheme), [colorScheme]);
   const chartsTheme = useMemo(() => generateChartsTheme(muiTheme, {}), [muiTheme]);
   const datasourceApi = useMemo(() => new OtelfleetDatasourceApi(datasources), [datasources]);
   const [timeRange, setTimeRange] = useState<TimeRangeValue>({ pastDuration: '1h' });

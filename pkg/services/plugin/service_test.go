@@ -196,6 +196,7 @@ func TestServiceProxy(t *testing.T) {
 		}
 	})
 
+	// FIXME: we don't handle ProjectID or AccountID yet.
 	t.Run("tenant headers stripped", func(t *testing.T) {
 		get(t, srv, "/prometheus/api/v1/labels", http.Header{"Accountid": {"7"}, "Projectid": {"8"}})
 		req := fake.lastRequest()
@@ -348,6 +349,7 @@ func TestServicePrefixedProxy(t *testing.T) {
 				}
 			})
 
+			// FIXME: we don't handle ProjectID or AccountID yet.
 			t.Run("tenant headers stripped", func(t *testing.T) {
 				get(t, srv, tc.prefix+tc.proxied[0], http.Header{"Accountid": {"7"}, "Projectid": {"8"}})
 				req := fake.lastRequest()

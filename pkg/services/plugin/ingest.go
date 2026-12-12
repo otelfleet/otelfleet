@@ -27,6 +27,7 @@ func (s *Service) Ingest(ctx context.Context, body []byte, contentEncoding strin
 	if err != nil {
 		return fmt.Errorf("%w: %w", otlp.ErrUnavailable, err)
 	}
+	// FIXME: we don't handle ProjectID or AccountID yet.
 	req.Header.Set("Content-Type", "application/x-protobuf")
 	if contentEncoding != "" {
 		req.Header.Set("Content-Encoding", contentEncoding)

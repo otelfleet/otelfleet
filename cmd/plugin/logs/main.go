@@ -16,11 +16,11 @@ import (
 
 // flagTable is the only input surface; every other flag keeps its upstream default.
 var flagTable = []serve.Flag{
-	{"storageDataPath", serve.DataPath},
-	{"retentionPeriod", serve.Retention},
-	{"loggerFormat", serve.Constant("json")},
-	{"loggerOutput", serve.Constant("stderr")},
-	{"memory.allowedPercent", serve.Constant("20")},
+	{Name: "storageDataPath", Value: serve.DataPath},
+	{Name: "retentionPeriod", Value: serve.Retention},
+	{Name: "loggerFormat", Value: serve.Constant("json")},
+	{Name: "loggerOutput", Value: serve.Constant("stderr")},
+	{Name: "memory.allowedPercent", Value: serve.Constant("20")},
 }
 
 type vlPlugin struct{}

@@ -1,9 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/tanstack-react';
 import { expect, within } from 'storybook/test';
-import type { TracesMountOptions } from '../../metrics/src/contract';
 import { TracesPage } from './TracesPage';
-import { loadStub } from '../metrics/stubIsland';
-import type { BackendProbe } from '../metrics/useBackendAvailable';
+import type { BackendProbe } from '../observability/useBackendAvailable';
 
 const probeDisabled: BackendProbe = async () => 'disabled';
 const probeAvailable: BackendProbe = async () => 'available';
@@ -13,7 +11,7 @@ const meta = {
   title: 'Pages/TracesPage',
   component: TracesPage,
   parameters: { layout: 'fullscreen' },
-  args: { victoriaTracesUrl: 'http://localhost:8080/victoriatraces', load: loadStub<TracesMountOptions>('Traces') },
+  args: { victoriaTracesUrl: 'http://localhost:8080/victoriatraces' },
   decorators: [
     (Story) => (
       <div style={{ display: 'flex', flexDirection: 'column', height: '80vh', padding: 24 }}>
@@ -44,6 +42,6 @@ export const Unavailable: Story = {
 export const Available: Story = {
   args: { probe: probeAvailable },
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText(/Traces island mounted/)).toBeInTheDocument();
+    await expect(await within(canvasElement).findByRole('button', { name: 'Run' })).toBeInTheDocument();
   },
 };

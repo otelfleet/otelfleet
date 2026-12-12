@@ -1,5 +1,5 @@
 import { useState } from "react";
-import MonacoEditor, { type OnMount } from "@monaco-editor/react";
+import MonacoEditor, { type OnMount } from "../monaco";
 import { Box, Group, Paper, SegmentedControl } from '@mantine/core';
 import { useMonacoTheme } from "../hooks/useMonacoTheme";
 import PipelineGraph from "../pipelines/Pipeline";

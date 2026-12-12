@@ -70,6 +70,7 @@ func (sp spec) rewrite(pr *httputil.ProxyRequest) {
 	pr.SetURL(pluginURL)
 	pr.Out.URL.Path = strings.TrimPrefix(pr.Out.URL.Path, sp.stripPrefix)
 	pr.Out.URL.RawPath = strings.TrimPrefix(pr.Out.URL.RawPath, sp.stripPrefix)
+	// FIXME: we don't handle ProjectID or AccountID yet.
 	pr.Out.Header.Del("AccountID")
 	pr.Out.Header.Del("ProjectID")
 }

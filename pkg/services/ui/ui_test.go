@@ -37,6 +37,22 @@ func TestServesIndexVerbatim(t *testing.T) {
 	}
 }
 
+func TestSetsContentSecurityPolicy(t *testing.T) {
+	assets := fstest.MapFS{
+		"index.html":    {Data: []byte(testIndex)},
+		"assets/app.js": {Data: []byte("console.log(1)")},
+	}
+	u := newTestService(t, &config.UIConfig{}, assets)
+
+	for _, path := range []string{"/", "/agents/123", "/assets/app.js"} {
+		rr := httptest.NewRecorder()
+		u.handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		if got := rr.Header().Get("Content-Security-Policy"); got != contentSecurityPolicy {
+			t.Fatalf("%s: Content-Security-Policy = %q", path, got)
+		}
+	}
+}
+
 func TestSPAFallbackServesIndex(t *testing.T) {
 	assets := fstest.MapFS{
 		"index.html":    {Data: []byte(testIndex)},

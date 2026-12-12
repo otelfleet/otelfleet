@@ -1,9 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/tanstack-react';
 import { expect, within } from 'storybook/test';
-import type { MetricsMountOptions } from '../../metrics/src/contract';
 import { MetricsPage } from './MetricsPage';
-import { loadStub } from '../metrics/stubIsland';
-import type { BackendProbe } from '../metrics/useBackendAvailable';
+import type { BackendProbe } from '../observability/useBackendAvailable';
 
 const probeDisabled: BackendProbe = async () => 'disabled';
 const probeAvailable: BackendProbe = async () => 'available';
@@ -13,7 +11,7 @@ const meta = {
   title: 'Pages/MetricsPage',
   component: MetricsPage,
   parameters: { layout: 'fullscreen' },
-  args: { prometheusUrl: 'http://localhost:8080/prometheus', load: loadStub<MetricsMountOptions>('Metrics') },
+  args: { prometheusUrl: 'http://localhost:8080/prometheus' },
   decorators: [
     (Story) => (
       <div style={{ display: 'flex', flexDirection: 'column', height: '80vh', padding: 24 }}>
@@ -44,6 +42,6 @@ export const Unavailable: Story = {
 export const Available: Story = {
   args: { probe: probeAvailable },
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText(/Metrics island mounted/)).toBeInTheDocument();
+    await expect(await within(canvasElement).findByRole('button', { name: 'Run' })).toBeInTheDocument();
   },
 };

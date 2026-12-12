@@ -1,30 +1,34 @@
 import { useMemo } from 'react';
 import { Alert, Box, Center, Code, Loader } from '@mantine/core';
 import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons';
-import type { LogsMountOptions, MountFn } from '../../metrics/src/contract';
 import { apiBaseUrl } from '../api/auth';
 import { PageHeader } from '../components/page/PageHeader';
-import { IslandHost } from '../metrics/IslandHost';
-import { loadIsland } from '../metrics/loadIsland';
-import { useBackendAvailable, type BackendProbe, type BackendStatus } from '../metrics/useBackendAvailable';
+import { victoriaLogsDatasource } from '../observability/datasource';
+import { LogsDashboard } from '../observability/LogsDashboard';
+import { ObservabilityProvider } from '../observability/ObservabilityProvider';
+import { useBackendAvailable, type BackendProbe, type BackendStatus } from '../observability/useBackendAvailable';
 
 const defaultVictoriaLogsUrl = new URL('/victorialogs', apiBaseUrl).toString();
-const loadLogsIsland = () => loadIsland('logs');
 
 export interface LogsPageProps {
   victoriaLogsUrl?: string;
   probe?: BackendProbe;
-  load?: () => Promise<MountFn<LogsMountOptions>>;
 }
 
-export function LogsPage({ victoriaLogsUrl = defaultVictoriaLogsUrl, probe, load = loadLogsIsland }: LogsPageProps) {
+export function LogsPage({ victoriaLogsUrl = defaultVictoriaLogsUrl, probe }: LogsPageProps) {
   const status = useBackendAvailable(`${victoriaLogsUrl}/-/healthy`, probe);
-  const options = useMemo(() => ({ victoriaLogsUrl }), [victoriaLogsUrl]);
+  const datasources = useMemo(() => [victoriaLogsDatasource(victoriaLogsUrl)], [victoriaLogsUrl]);
   return (
     <Box style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <PageHeader title="Logs" />
       {status === 'available'
-        ? <IslandHost load={load} options={options} errorTitle="Could not load logs" />
+        ? (
+          <ObservabilityProvider datasources={datasources}>
+            <Box style={{ flex: 1, minHeight: 0 }}>
+              <LogsDashboard />
+            </Box>
+          </ObservabilityProvider>
+        )
         : <LogsStatus status={status} />}
     </Box>
   );

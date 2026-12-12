@@ -1,30 +1,56 @@
 import { useMemo } from 'react';
-import { Alert, Box, Center, Code, Loader } from '@mantine/core';
+import { Alert, Box, Center, Code, Loader, Stack } from '@mantine/core';
 import { ExclamationTriangleIcon, InfoCircledIcon } from '@radix-ui/react-icons';
-import type { MetricsMountOptions, MountFn } from '../../metrics/src/contract';
 import { apiBaseUrl } from '../api/auth';
 import { PageHeader } from '../components/page/PageHeader';
-import { IslandHost } from '../metrics/IslandHost';
-import { loadIsland } from '../metrics/loadIsland';
-import { useBackendAvailable, type BackendProbe, type BackendStatus } from '../metrics/useBackendAvailable';
+import { prometheusDatasource } from '../observability/datasource';
+import { ObservabilityProvider } from '../observability/ObservabilityProvider';
+import { useBackendAvailable, type BackendProbe, type BackendStatus } from '../observability/useBackendAvailable';
+import type { GraphDefinition } from '../components/dashboard/Dashboard';
+import { Dashboard } from '../components/dashboard/Dashboard';
 
 const defaultPrometheusUrl = new URL('/prometheus', apiBaseUrl).toString();
-const loadMetricsIsland = () => loadIsland('metrics');
 
 export interface MetricsPageProps {
   prometheusUrl?: string;
   probe?: BackendProbe;
-  load?: () => Promise<MountFn<MetricsMountOptions>>;
 }
 
-export function MetricsPage({ prometheusUrl = defaultPrometheusUrl, probe, load = loadMetricsIsland }: MetricsPageProps) {
+export function MetricsPage({ prometheusUrl = defaultPrometheusUrl, probe }: MetricsPageProps) {
   const status = useBackendAvailable(`${prometheusUrl}/-/healthy`, probe);
-  const options = useMemo(() => ({ prometheusUrl }), [prometheusUrl]);
+  const datasources = useMemo(() => [prometheusDatasource(prometheusUrl)], [prometheusUrl]);
+
+  const collectorCpu: GraphDefinition = {
+    type: 'timeseries',
+    title: 'Collector CPU',
+    unit: 'percent-decimal',
+    queries: [{ expr: 'rate(otelcol_process_cpu_seconds[5m])', legend: '{{service.instance.id}}' }]
+  }
+
+  const heapAlloc: GraphDefinition = {
+    type: 'timeseries',
+    title: 'Collector heap allocs',
+    unit : 'bytes',
+    queries: [{expr: 'otelcol_process_runtime_heap_alloc_bytes', legend : '{{ service.instance.id }}'}]
+  }
+
   return (
     <Box style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <PageHeader title="Metrics" />
       {status === 'available'
-        ? <IslandHost load={load} options={options} errorTitle="Could not load metrics" />
+        ? (
+          <ObservabilityProvider datasources={datasources}>
+            <Stack style={{ flex: 1, minHeight: 0 }}>
+              <Box style={{ flex: 1, minHeight: 0 }}>
+                <Dashboard graph={collectorCpu}/>
+              </Box>
+              <Box style={{ flex: 1, minHeight: 0 }}>
+                <Dashboard graph={heapAlloc}/>
+              </Box>
+            </Stack>
+            
+          </ObservabilityProvider>
+        )
         : <MetricsStatus status={status} />}
     </Box>
   );

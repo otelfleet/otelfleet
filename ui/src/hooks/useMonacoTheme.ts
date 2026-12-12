@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useComputedColorScheme } from '@mantine/core';
-import { loader } from '@monaco-editor/react';
+import { loader } from '../monaco';
 import {
   MONACO_LIGHT_THEME,
   MONACO_DARK_THEME,

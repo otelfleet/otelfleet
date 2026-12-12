@@ -65,6 +65,7 @@ func (u *UIService) newEmbeddedHandler(assets fs.FS) (http.Handler, error) {
 	fileServer := http.FileServer(http.FS(assets))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 		clean := strings.TrimPrefix(r.URL.Path, "/")
 		if clean == "" || clean == "index.html" {
 			serveIndex(w, index)
@@ -78,6 +79,14 @@ func (u *UIService) newEmbeddedHandler(assets fs.FS) (http.Handler, error) {
 		serveIndex(w, index)
 	}), nil
 }
+
+// Restricts the UI to loading resources from its own origin.
+// FIXME: add the API origin to connect-src when VITE_API_BASE_URL is a different origin.
+const contentSecurityPolicy = "default-src 'self'; " +
+	"style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data: blob:; " +
+	"font-src 'self' data:; " +
+	"worker-src 'self' blob:"
 
 func newUpstreamProxy(upstream string) (http.Handler, error) {
 	target, err := url.Parse(upstream)

@@ -9,49 +9,24 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as TracesRouteImport } from './routes/traces'
-import { Route as TokensRouteImport } from './routes/tokens'
-import { Route as MetricsRouteImport } from './routes/metrics'
-import { Route as LogsRouteImport } from './routes/logs'
-import { Route as DeploymentsRouteImport } from './routes/deployments'
-import { Route as ConfigfilterRouteImport } from './routes/configfilter'
-import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as TokensCreateRouteImport } from './routes/tokens_.create'
-import { Route as TokensTokenIdRouteImport } from './routes/tokens.$tokenId'
-import { Route as ResourcesTypeRouteImport } from './routes/resources.$type'
-import { Route as DeploymentsAgentIdRouteImport } from './routes/deployments.$agentId'
+import { Route as AboutRouteImport } from './routes/about'
+import { Route as ConfigfilterRouteImport } from './routes/configfilter'
+import { Route as DeploymentsRouteImport } from './routes/deployments'
+import { Route as LogsRouteImport } from './routes/logs'
+import { Route as MetricsRouteImport } from './routes/metrics'
+import { Route as TokensRouteImport } from './routes/tokens'
+import { Route as TracesRouteImport } from './routes/traces'
 import { Route as ConfigfilterEditorRouteImport } from './routes/configfilter_.editor'
+import { Route as DeploymentsAgentIdRouteImport } from './routes/deployments.$agentId'
+import { Route as ResourcesTypeRouteImport } from './routes/resources.$type'
+import { Route as TokensTokenIdRouteImport } from './routes/tokens.$tokenId'
+import { Route as TokensCreateRouteImport } from './routes/tokens_.create'
 import { Route as ResourcesTypeEditorRouteImport } from './routes/resources.$type_.editor'
 
-const TracesRoute = TracesRouteImport.update({
-  id: '/traces',
-  path: '/traces',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TokensRoute = TokensRouteImport.update({
-  id: '/tokens',
-  path: '/tokens',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const MetricsRoute = MetricsRouteImport.update({
-  id: '/metrics',
-  path: '/metrics',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LogsRoute = LogsRouteImport.update({
-  id: '/logs',
-  path: '/logs',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DeploymentsRoute = DeploymentsRouteImport.update({
-  id: '/deployments',
-  path: '/deployments',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ConfigfilterRoute = ConfigfilterRouteImport.update({
-  id: '/configfilter',
-  path: '/configfilter',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AboutRoute = AboutRouteImport.update({
@@ -59,24 +34,39 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const ConfigfilterRoute = ConfigfilterRouteImport.update({
+  id: '/configfilter',
+  path: '/configfilter',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TokensCreateRoute = TokensCreateRouteImport.update({
-  id: '/tokens_/create',
-  path: '/tokens/create',
+const DeploymentsRoute = DeploymentsRouteImport.update({
+  id: '/deployments',
+  path: '/deployments',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TokensTokenIdRoute = TokensTokenIdRouteImport.update({
-  id: '/$tokenId',
-  path: '/$tokenId',
-  getParentRoute: () => TokensRoute,
+const LogsRoute = LogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const ResourcesTypeRoute = ResourcesTypeRouteImport.update({
-  id: '/resources/$type',
-  path: '/resources/$type',
+const MetricsRoute = MetricsRouteImport.update({
+  id: '/metrics',
+  path: '/metrics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TokensRoute = TokensRouteImport.update({
+  id: '/tokens',
+  path: '/tokens',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TracesRoute = TracesRouteImport.update({
+  id: '/traces',
+  path: '/traces',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfigfilterEditorRoute = ConfigfilterEditorRouteImport.update({
+  id: '/configfilter_/editor',
+  path: '/configfilter/editor',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DeploymentsAgentIdRoute = DeploymentsAgentIdRouteImport.update({
@@ -84,9 +74,19 @@ const DeploymentsAgentIdRoute = DeploymentsAgentIdRouteImport.update({
   path: '/$agentId',
   getParentRoute: () => DeploymentsRoute,
 } as any)
-const ConfigfilterEditorRoute = ConfigfilterEditorRouteImport.update({
-  id: '/configfilter_/editor',
-  path: '/configfilter/editor',
+const ResourcesTypeRoute = ResourcesTypeRouteImport.update({
+  id: '/resources/$type',
+  path: '/resources/$type',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TokensTokenIdRoute = TokensTokenIdRouteImport.update({
+  id: '/$tokenId',
+  path: '/$tokenId',
+  getParentRoute: () => TokensRoute,
+} as any)
+const TokensCreateRoute = TokensCreateRouteImport.update({
+  id: '/tokens_/create',
+  path: '/tokens/create',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResourcesTypeEditorRoute = ResourcesTypeEditorRouteImport.update({
@@ -212,46 +212,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/traces': {
-      id: '/traces'
-      path: '/traces'
-      fullPath: '/traces'
-      preLoaderRoute: typeof TracesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tokens': {
-      id: '/tokens'
-      path: '/tokens'
-      fullPath: '/tokens'
-      preLoaderRoute: typeof TokensRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/metrics': {
-      id: '/metrics'
-      path: '/metrics'
-      fullPath: '/metrics'
-      preLoaderRoute: typeof MetricsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/logs': {
-      id: '/logs'
-      path: '/logs'
-      fullPath: '/logs'
-      preLoaderRoute: typeof LogsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/deployments': {
-      id: '/deployments'
-      path: '/deployments'
-      fullPath: '/deployments'
-      preLoaderRoute: typeof DeploymentsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/configfilter': {
-      id: '/configfilter'
-      path: '/configfilter'
-      fullPath: '/configfilter'
-      preLoaderRoute: typeof ConfigfilterRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/about': {
@@ -261,32 +226,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/configfilter': {
+      id: '/configfilter'
+      path: '/configfilter'
+      fullPath: '/configfilter'
+      preLoaderRoute: typeof ConfigfilterRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tokens_/create': {
-      id: '/tokens_/create'
-      path: '/tokens/create'
-      fullPath: '/tokens/create'
-      preLoaderRoute: typeof TokensCreateRouteImport
+    '/deployments': {
+      id: '/deployments'
+      path: '/deployments'
+      fullPath: '/deployments'
+      preLoaderRoute: typeof DeploymentsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tokens/$tokenId': {
-      id: '/tokens/$tokenId'
-      path: '/$tokenId'
-      fullPath: '/tokens/$tokenId'
-      preLoaderRoute: typeof TokensTokenIdRouteImport
-      parentRoute: typeof TokensRoute
+    '/logs': {
+      id: '/logs'
+      path: '/logs'
+      fullPath: '/logs'
+      preLoaderRoute: typeof LogsRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/resources/$type': {
-      id: '/resources/$type'
-      path: '/resources/$type'
-      fullPath: '/resources/$type'
-      preLoaderRoute: typeof ResourcesTypeRouteImport
+    '/metrics': {
+      id: '/metrics'
+      path: '/metrics'
+      fullPath: '/metrics'
+      preLoaderRoute: typeof MetricsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tokens': {
+      id: '/tokens'
+      path: '/tokens'
+      fullPath: '/tokens'
+      preLoaderRoute: typeof TokensRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/traces': {
+      id: '/traces'
+      path: '/traces'
+      fullPath: '/traces'
+      preLoaderRoute: typeof TracesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/configfilter_/editor': {
+      id: '/configfilter_/editor'
+      path: '/configfilter/editor'
+      fullPath: '/configfilter/editor'
+      preLoaderRoute: typeof ConfigfilterEditorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/deployments/$agentId': {
@@ -296,11 +282,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DeploymentsAgentIdRouteImport
       parentRoute: typeof DeploymentsRoute
     }
-    '/configfilter_/editor': {
-      id: '/configfilter_/editor'
-      path: '/configfilter/editor'
-      fullPath: '/configfilter/editor'
-      preLoaderRoute: typeof ConfigfilterEditorRouteImport
+    '/resources/$type': {
+      id: '/resources/$type'
+      path: '/resources/$type'
+      fullPath: '/resources/$type'
+      preLoaderRoute: typeof ResourcesTypeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tokens/$tokenId': {
+      id: '/tokens/$tokenId'
+      path: '/$tokenId'
+      fullPath: '/tokens/$tokenId'
+      preLoaderRoute: typeof TokensTokenIdRouteImport
+      parentRoute: typeof TokensRoute
+    }
+    '/tokens_/create': {
+      id: '/tokens_/create'
+      path: '/tokens/create'
+      fullPath: '/tokens/create'
+      preLoaderRoute: typeof TokensCreateRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/resources/$type_/editor': {
