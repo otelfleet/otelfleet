@@ -14,7 +14,7 @@ PLUGINS := metrics logs traces
 build: build-ui build-go
 
 build-ui:
-	cd ui && npm ci && npm run build
+	cd ui && npm ci --ignore-scripts && npm run build
 	touch $(UI_DIST)/.gitkeep
 
 build-agent:
