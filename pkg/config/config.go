@@ -22,15 +22,16 @@ type Config struct {
 	Services       []string   `yaml:"services"`
 	HttpListenAddr string     `yaml:"http_listen_addr"`
 	// Public endpoint for API entrypoints. Collectors, UI and oauth flows go through this address.
-	GatewayAdvertiseAddr string         `yaml:"gateway_advertise_addr"`
-	HttpListenNetwork    string         `yaml:"http_listen_network"`
-	GRPCListenAddr       string         `yaml:"grpc_listen_addr"`
-	Certificates         *CertConfig    `yaml:"certs,omitempty"`
-	StorageConfig        *StorageConfig `yaml:"storage,omitempty"`
-	UI                   *UIConfig      `yaml:"ui,omitempty"`
-	OTLP                 *OTLPConfig    `yaml:"otlp,omitempty"`
-	LSP                  *LSPConfig     `yaml:"lsp,omitempty"`
-	Oauth                *OauthConfig   `yaml:"oauth,omitempty"`
+	GatewayAdvertiseAddr string            `yaml:"gateway_advertise_addr"`
+	HttpListenNetwork    string            `yaml:"http_listen_network"`
+	GRPCListenAddr       string            `yaml:"grpc_listen_addr"`
+	Certificates         *CertConfig       `yaml:"certs,omitempty"`
+	StorageConfig        *StorageConfig    `yaml:"storage,omitempty"`
+	UI                   *UIConfig         `yaml:"ui,omitempty"`
+	OTLP                 *OTLPConfig       `yaml:"otlp,omitempty"`
+	LSP                  *LSPConfig        `yaml:"lsp,omitempty"`
+	Oauth                *OauthConfig      `yaml:"oauth,omitempty"`
+	Validation           *ValidationConfig `yaml:"validation,omitempty"`
 }
 
 // Sanitize sets sane required defaults if none are present
@@ -93,6 +94,9 @@ func (c *Config) Sanitize() {
 	c.OTLP.Sanitize(c.GatewayAdvertiseAddr)
 	if c.Oauth != nil {
 		c.Oauth.Sanitize(c.GatewayScheme(), c.GatewayAdvertiseAddr)
+	}
+	if c.Validation != nil {
+		c.Validation.Sanitize()
 	}
 }
 
@@ -158,6 +162,11 @@ func (c *Config) Validate() error {
 	if c.Oauth != nil {
 		if err := c.Oauth.Validate(); err != nil {
 			return err
+		}
+	}
+	if c.Validation != nil {
+		if err := c.Validation.Validate(); err != nil {
+			return fmt.Errorf("validation: %w", err)
 		}
 	}
 	return nil
@@ -426,6 +435,81 @@ func checkExecutable(path string) error {
 	}
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
 		return fmt.Errorf("plugin %s is not an executable file", path)
+	}
+	return nil
+}
+
+const (
+	DefaultValidationRegistry = "https://github.com/open-telemetry/semantic-conventions.git@v1.40.0[model]"
+	minSampleInterval         = 10 * time.Second
+)
+
+type ValidationConfig struct {
+	Registry       string        `yaml:"registry"`
+	SampleInterval time.Duration `yaml:"sample_interval"`
+	AbsentAfter    time.Duration `yaml:"absent_after"`
+	CacheDir       string        `yaml:"cache_dir"`
+
+	plugin string
+}
+
+func (v *ValidationConfig) Sanitize() {
+	if v.Registry == "" {
+		v.Registry = DefaultValidationRegistry
+	}
+	if v.SampleInterval == 0 {
+		v.SampleInterval = time.Minute
+	}
+	if v.AbsentAfter == 0 {
+		v.AbsentAfter = 10 * time.Minute
+	}
+	if v.CacheDir == "" {
+		v.CacheDir = "./otelfleet.weaver"
+	}
+}
+
+// Validate resolves the plugin to <cwd>/plugins/plugin_weaver.
+func (v *ValidationConfig) Validate() error {
+	if err := validateRegistryPinned(v.Registry); err != nil {
+		return err
+	}
+	if v.SampleInterval < minSampleInterval {
+		return fmt.Errorf("sample_interval must be at least %s, got %s", minSampleInterval, v.SampleInterval)
+	}
+	if v.AbsentAfter < 2*v.SampleInterval {
+		return fmt.Errorf("absent_after must be at least 2 × sample_interval (%s), got %s", 2*v.SampleInterval, v.AbsentAfter)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("resolve plugin: %w", err)
+	}
+	v.plugin = filepath.Join(cwd, "plugins", "plugin_weaver")
+	return checkExecutable(v.plugin)
+}
+
+func (v *ValidationConfig) Plugin() string {
+	return v.plugin
+}
+
+// validateRegistryPinned requires git registries (<url>.git[@ref][[subdir]]) to carry a non-empty @ref.
+func validateRegistryPinned(registry string) error {
+	if registry == "" {
+		return errors.New("registry must be set")
+	}
+	repo := registry
+	if i := strings.LastIndex(repo, "["); i >= 0 && strings.HasSuffix(repo, "]") {
+		repo = repo[:i]
+	}
+	i := strings.LastIndex(repo, ".git")
+	if i < 0 {
+		return nil
+	}
+	rest := repo[i+len(".git"):]
+	if rest != "" && !strings.HasPrefix(rest, "@") {
+		return nil
+	}
+	if len(rest) <= 1 {
+		return fmt.Errorf("git registry %q must be pinned with @<refspec>", registry)
 	}
 	return nil
 }

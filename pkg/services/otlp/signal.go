@@ -20,6 +20,7 @@ import (
 type signal struct {
 	name        string
 	sink        Ingester
+	observer    Observer
 	newRequest  func() proto.Message
 	newResponse func() proto.Message
 }
@@ -81,10 +82,15 @@ func (s *signal) export(ctx context.Context, req proto.Message) error {
 
 func (s *signal) ingest(ctx context.Context, body []byte, encoding string) error {
 	logutil.FromContext(ctx).With("signal", s.name).Info("received")
-	if s.sink == nil {
-		return nil
+	if s.sink != nil {
+		if err := s.sink.Ingest(ctx, body, encoding); err != nil {
+			return ingestStatus(err)
+		}
 	}
-	return ingestStatus(s.sink.Ingest(ctx, body, encoding))
+	if s.observer != nil {
+		s.observer.Observe(body, encoding)
+	}
+	return nil
 }
 
 func (s *signal) handlePost(w http.ResponseWriter, r *http.Request) {

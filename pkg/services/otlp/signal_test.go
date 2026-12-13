@@ -309,3 +309,88 @@ func TestSignalIngestStatus(t *testing.T) {
 		}
 	}
 }
+
+type recordingObserver struct {
+	mu        sync.Mutex
+	bodies    [][]byte
+	encodings []string
+}
+
+func (r *recordingObserver) Observe(body []byte, encoding string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.bodies = append(r.bodies, bytes.Clone(body))
+	r.encodings = append(r.encodings, encoding)
+}
+
+func (r *recordingObserver) observed() ([][]byte, []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.bodies, r.encodings
+}
+
+func TestMetricsObserver(t *testing.T) {
+	req := metricsRequest()
+	pb, err := proto.Marshal(req)
+	require.NoError(t, err)
+	js, err := protojson.Marshal(req)
+	require.NoError(t, err)
+	const path = "/otlp/v1/metrics"
+
+	t.Run("grpc", func(t *testing.T) {
+		obs := &recordingObserver{}
+		conn := newGRPCConn(t, newTestServer(t, Sinks{Metrics: &recordingIngester{}, MetricsObserver: obs}))
+		_, err := colmetricspb.NewMetricsServiceClient(conn).Export(context.Background(), req)
+		require.NoError(t, err)
+		bodies, encodings := obs.observed()
+		require.Len(t, bodies, 1)
+		got := &colmetricspb.ExportMetricsServiceRequest{}
+		require.NoError(t, proto.Unmarshal(bodies[0], got))
+		assert.True(t, proto.Equal(req, got))
+		assert.Equal(t, []string{""}, encodings)
+	})
+
+	t.Run("http proto keeps encoding", func(t *testing.T) {
+		obs := &recordingObserver{}
+		srv := newHTTPServer(t, newTestServer(t, Sinks{Metrics: &recordingIngester{}, MetricsObserver: obs}))
+		gz := gzipBytes(t, pb)
+		resp := post(t, srv, path, contentTypePb, "gzip", gz)
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		bodies, encodings := obs.observed()
+		assert.Equal(t, [][]byte{gz}, bodies)
+		assert.Equal(t, []string{"gzip"}, encodings)
+	})
+
+	t.Run("http json re-encoded", func(t *testing.T) {
+		obs := &recordingObserver{}
+		srv := newHTTPServer(t, newTestServer(t, Sinks{Metrics: &recordingIngester{}, MetricsObserver: obs}))
+		resp := post(t, srv, path, contentTypeJSON, "gzip", gzipBytes(t, js))
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		bodies, encodings := obs.observed()
+		require.Len(t, bodies, 1)
+		got := &colmetricspb.ExportMetricsServiceRequest{}
+		require.NoError(t, proto.Unmarshal(bodies[0], got))
+		assert.True(t, proto.Equal(req, got))
+		assert.Equal(t, []string{""}, encodings)
+	})
+
+	t.Run("sink error skips observer", func(t *testing.T) {
+		obs := &recordingObserver{}
+		s := newTestServer(t, Sinks{Metrics: &recordingIngester{err: ErrUnavailable}, MetricsObserver: obs})
+		resp := post(t, newHTTPServer(t, s), path, contentTypePb, "", pb)
+		assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+		_, err := colmetricspb.NewMetricsServiceClient(newGRPCConn(t, s)).Export(context.Background(), req)
+		assert.Equal(t, codes.Unavailable, status.Code(err))
+		bodies, _ := obs.observed()
+		assert.Empty(t, bodies)
+	})
+
+	t.Run("nil sink calls observer", func(t *testing.T) {
+		obs := &recordingObserver{}
+		srv := newHTTPServer(t, newTestServer(t, Sinks{MetricsObserver: obs}))
+		resp := post(t, srv, path, contentTypePb, "", pb)
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		bodies, _ := obs.observed()
+		assert.Equal(t, [][]byte{pb}, bodies)
+	})
+}

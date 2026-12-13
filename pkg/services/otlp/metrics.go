@@ -14,10 +14,11 @@ type MetricsServer struct {
 
 var _ colmetricspb.MetricsServiceServer = (*MetricsServer)(nil)
 
-func newMetricsServer(sink Ingester) *MetricsServer {
+func newMetricsServer(sink Ingester, observer Observer) *MetricsServer {
 	return &MetricsServer{signal: signal{
 		name:        "metrics",
 		sink:        sink,
+		observer:    observer,
 		newRequest:  func() proto.Message { return &colmetricspb.ExportMetricsServiceRequest{} },
 		newResponse: func() proto.Message { return &colmetricspb.ExportMetricsServiceResponse{} },
 	}}

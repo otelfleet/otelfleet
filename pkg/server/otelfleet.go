@@ -35,6 +35,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/services/opamp"
 	pluginsvc "github.com/otelfleet/otelfleet/pkg/services/plugin"
 	storagesvc "github.com/otelfleet/otelfleet/pkg/services/storage"
+	"github.com/otelfleet/otelfleet/pkg/services/validation"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util/connectutil"
 	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
@@ -78,6 +79,7 @@ type OtelFleet struct {
 	metricsPlugin *pluginsvc.Service
 	logsPlugin    *pluginsvc.Service
 	tracesPlugin  *pluginsvc.Service
+	validation    *validation.Service
 
 	serviceMap map[string]services.Service
 	server     *server.Server

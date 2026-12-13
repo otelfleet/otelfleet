@@ -37,6 +37,8 @@ func (s Module) Name() string {
 		return "LogsPlugin"
 	case TracesPlugin:
 		return "TracesPlugin"
+	case Validation:
+		return "Validation"
 	case Resource:
 		return "DataPlane"
 	case Events:
@@ -72,6 +74,7 @@ const (
 	MetricsPlugin Module = "metrics-plugin"
 	LogsPlugin    Module = "logs-plugin"
 	TracesPlugin  Module = "traces-plugin"
+	Validation    Module = "validation"
 	// Resource server is the API over the first class resources in the data layer.
 	// Probably worth renaming.
 	Resource Module = "resource"

@@ -39,7 +39,7 @@ func NewServer(
 ) *Server {
 	s := &Server{
 		tracesServer:  newTracesServer(sinks.Traces),
-		metricsServer: newMetricsServer(sinks.Metrics),
+		metricsServer: newMetricsServer(sinks.Metrics, sinks.MetricsObserver),
 		logsServer:    newLogsServer(sinks.Logs),
 		config:        config,
 		authenticator: authenticator,

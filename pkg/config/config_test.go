@@ -253,3 +253,104 @@ func TestSanitizeStorageDefaults(t *testing.T) {
 		assert.Nil(t, cfg.StorageConfig.EmbeddedTraces())
 	})
 }
+
+func chdirWithWeaverPlugin(t *testing.T, mode os.FileMode) string {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+	plugin := filepath.Join(cwd, "plugins", "plugin_weaver")
+	writePlugin(t, plugin, mode)
+	return plugin
+}
+
+func TestValidationConfig(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		var cfg config.Config
+		require.NoError(t, yaml.Unmarshal([]byte("validation: {}\n"), &cfg))
+		cfg.Sanitize()
+		assert.Equal(t, config.DefaultValidationRegistry, cfg.Validation.Registry)
+		assert.Equal(t, time.Minute, cfg.Validation.SampleInterval)
+		assert.Equal(t, 10*time.Minute, cfg.Validation.AbsentAfter)
+	})
+
+	t.Run("zero config leaves validation disabled", func(t *testing.T) {
+		var cfg config.Config
+		cfg.Sanitize()
+		assert.Nil(t, cfg.Validation)
+	})
+
+	t.Run("registry pinning", func(t *testing.T) {
+		for _, tc := range []struct {
+			registry string
+			wantErr  bool
+		}{
+			{registry: "https://github.com/open-telemetry/semantic-conventions.git[model]", wantErr: true},
+			{registry: "https://github.com/open-telemetry/semantic-conventions.git", wantErr: true},
+			{registry: "https://github.com/open-telemetry/semantic-conventions.git@[model]", wantErr: true},
+			{registry: "https://github.com/open-telemetry/semantic-conventions.git@v1.40.0[model]"},
+			{registry: "https://github.com/open-telemetry/semantic-conventions.git@v1.40.0"},
+			{registry: "./registry"},
+		} {
+			chdirWithWeaverPlugin(t, 0o755)
+			v := &config.ValidationConfig{Registry: tc.registry}
+			v.Sanitize()
+			err := v.Validate()
+			if tc.wantErr {
+				assert.Error(t, err, tc.registry)
+			} else {
+				assert.NoError(t, err, tc.registry)
+			}
+		}
+	})
+
+	t.Run("plugin resolves to absolute cwd path", func(t *testing.T) {
+		plugin := chdirWithWeaverPlugin(t, 0o755)
+		v := &config.ValidationConfig{}
+		v.Sanitize()
+		require.NoError(t, v.Validate())
+		assert.Equal(t, plugin, v.Plugin())
+		assert.True(t, filepath.IsAbs(v.Plugin()))
+	})
+
+	t.Run("missing plugin fails", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		v := &config.ValidationConfig{}
+		v.Sanitize()
+		assert.Error(t, v.Validate())
+	})
+
+	t.Run("non-executable plugin fails", func(t *testing.T) {
+		chdirWithWeaverPlugin(t, 0o644)
+		v := &config.ValidationConfig{}
+		v.Sanitize()
+		assert.Error(t, v.Validate())
+	})
+
+	t.Run("interval bounds", func(t *testing.T) {
+		for _, tc := range []struct {
+			name           string
+			sampleInterval time.Duration
+			absentAfter    time.Duration
+			wantErr        bool
+		}{
+			{name: "sample below min", sampleInterval: 10*time.Second - 1, absentAfter: time.Minute, wantErr: true},
+			{name: "sample at min", sampleInterval: 10 * time.Second, absentAfter: 20 * time.Second},
+			{name: "absent below 2x", sampleInterval: time.Minute, absentAfter: 2*time.Minute - 1, wantErr: true},
+			{name: "absent at 2x", sampleInterval: time.Minute, absentAfter: 2 * time.Minute},
+		} {
+			chdirWithWeaverPlugin(t, 0o755)
+			v := &config.ValidationConfig{
+				SampleInterval: tc.sampleInterval,
+				AbsentAfter:    tc.absentAfter,
+			}
+			v.Sanitize()
+			err := v.Validate()
+			if tc.wantErr {
+				assert.Error(t, err, tc.name)
+			} else {
+				assert.NoError(t, err, tc.name)
+			}
+		}
+	})
+}

@@ -14,11 +14,18 @@ type Ingester interface {
 	Ingest(ctx context.Context, body []byte, contentEncoding string) error
 }
 
+// Observe must not block or retain body beyond the call; body is shared with the Ingester.
+type Observer interface {
+	Observe(body []byte, contentEncoding string)
+}
+
 // Sinks with a nil Ingester accept and discard that signal.
+// MetricsObserver sees every metrics body the Metrics sink accepted.
 type Sinks struct {
-	Metrics Ingester
-	Logs    Ingester
-	Traces  Ingester
+	Metrics         Ingester
+	Logs            Ingester
+	Traces          Ingester
+	MetricsObserver Observer
 }
 
 var (

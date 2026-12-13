@@ -27,8 +27,10 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/services/resource"
 	storagesvc "github.com/otelfleet/otelfleet/pkg/services/storage"
 	"github.com/otelfleet/otelfleet/pkg/services/ui"
+	"github.com/otelfleet/otelfleet/pkg/services/validation"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	su "github.com/otelfleet/otelfleet/pkg/util/serviceutil"
+	"github.com/otelfleet/otelfleet/pkg/weaver"
 	"github.com/rs/cors"
 	"github.com/samber/lo"
 	"golang.org/x/net/http2"
@@ -199,14 +201,43 @@ func (o *OtelFleet) setupModuleManager() error {
 		return svc, nil
 	})
 
+	o.RegisterModuleInvisible(su.Validation, func() (services.Service, error) {
+		logger := o.logger.With("service", su.Validation.Str())
+		cfg := o.cfg.Validation
+		svc, err := validation.New(validation.Options{
+			Config: cfg,
+			Logger: logger,
+			Agents: o.deployMgr,
+			OpenChecker: func(ctx context.Context, onFinding func(weaver.Finding)) (validation.Checker, error) {
+				c, err := weaver.NewCLI(ctx, weaver.CLIOptions{
+					Binary:    cfg.Plugin(),
+					Registry:  cfg.Registry,
+					CacheDir:  cfg.CacheDir,
+					OnFinding: onFinding,
+					Logger:    logger,
+				})
+				if err != nil {
+					return nil, err
+				}
+				return c, nil
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		o.validation = svc
+		return svc, nil
+	})
+
 	o.RegisterModule(su.OTLP, func() (services.Service, error) {
 		otlpSvc := otlp.NewServer(
 			o.cfg.OTLP,
 			o.autenticator,
 			otlp.Sinks{
-				Metrics: o.metricsPlugin.Ingester(),
-				Logs:    o.logsPlugin.Ingester(),
-				Traces:  o.tracesPlugin.Ingester(),
+				Metrics:         o.metricsPlugin.Ingester(),
+				Logs:            o.logsPlugin.Ingester(),
+				Traces:          o.tracesPlugin.Ingester(),
+				MetricsObserver: o.validation.Observer(),
 			},
 		)
 		return otlpSvc, nil
@@ -277,7 +308,8 @@ func (o *OtelFleet) setupModuleManager() error {
 		su.Events:            {su.ServerService, su.Storage},
 		su.Resource:          {su.ServerService, su.Storage},
 		su.UI:                {su.ServerService, su.Authenticate},
-		su.OTLP:              {su.Authorization, su.ServerService, su.Storage, su.MetricsPlugin, su.LogsPlugin, su.TracesPlugin},
+		su.OTLP:              {su.Authorization, su.ServerService, su.Storage, su.MetricsPlugin, su.LogsPlugin, su.TracesPlugin, su.Validation},
+		su.Validation:        {su.ServerService, su.Storage},
 		su.MetricsPlugin:     {su.ServerService},
 		su.LogsPlugin:        {su.ServerService},
 		su.TracesPlugin:      {su.ServerService},
