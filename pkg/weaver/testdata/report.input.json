@@ -1,0 +1,5 @@
+[
+ {"metric":{"name":"foo.requests","instrument":"gauge","unit":"s","data_points":[{"value":0,"attributes":[{"name":"baz","value":1.5}]},{"value":0,"attributes":[{"name":"baz","value":2.5},{"name":"foo.kind","value":"a"}]}]}},
+ {"metric":{"name":"foo.requests","instrument":"counter","unit":"{request}","data_points":[{"value":0,"attributes":[{"name":"foo.kind","value":"a"},{"name":"foo.size","value":7}]}]}},
+ {"metric":{"name":"bar","instrument":"histogram","unit":"s","data_points":[{"count":0,"attributes":[]}]}}
+]
