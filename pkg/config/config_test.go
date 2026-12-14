@@ -274,8 +274,15 @@ func TestValidationConfig(t *testing.T) {
 		assert.Equal(t, 10*time.Minute, cfg.Validation.AbsentAfter)
 	})
 
-	t.Run("zero config leaves validation disabled", func(t *testing.T) {
+	t.Run("zero config enables validation", func(t *testing.T) {
 		var cfg config.Config
+		cfg.Sanitize()
+		require.NotNil(t, cfg.Validation)
+		assert.Equal(t, config.DefaultValidationRegistry, cfg.Validation.Registry)
+	})
+
+	t.Run("explicit storage without validation disables it", func(t *testing.T) {
+		cfg := config.Config{StorageConfig: &config.StorageConfig{File: &config.StorageConfigFilesystem{Path: "./kv"}}}
 		cfg.Sanitize()
 		assert.Nil(t, cfg.Validation)
 	})

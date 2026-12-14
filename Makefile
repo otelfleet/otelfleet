@@ -9,7 +9,7 @@ GOLDFLAGS = -X github.com/otelfleet/otelfleet/pkg/version.Version=${VERSION} \
 
 UI_DIST := pkg/services/ui/dist
 PLUGINS_DIR := ./plugins
-PLUGINS := metrics logs traces
+PLUGINS := metrics logs traces weaver
 
 WEAVER_VERSION ?= 0.28.0
 WEAVER_DIST := cmd/plugin/weaver/dist

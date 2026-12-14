@@ -63,6 +63,7 @@ func (c *Config) Sanitize() {
 			File: &StorageConfigFilesystem{
 				Path: "./otelfleet.kv",
 			},
+			// FIXME: revisit whether defaults should assume plugin binaries are available.
 			Embedded: &StorageConfigEmbedded{
 				Metrics: &StorageConfigPlugin{
 					Path:      "./otelfleet.tsdb",
@@ -77,6 +78,10 @@ func (c *Config) Sanitize() {
 					Retention: defaultTracesRetention,
 				},
 			},
+		}
+		// FIXME: revisit whether defaults should assume plugin_weaver is available.
+		if c.Validation == nil {
+			c.Validation = &ValidationConfig{}
 		}
 	}
 	if c.UI == nil {

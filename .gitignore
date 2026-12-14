@@ -44,6 +44,7 @@ otelfleet.kv
 otelfleet.tsdb
 otelfleet.logs
 otelfleet.traces
+otelfleet.weaver
 .issues
 .plans
 
