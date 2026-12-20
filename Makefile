@@ -1,4 +1,4 @@
-.PHONY: build build-ui build-agent build-go build-server build-plugins build-plugin-weaver get-weaver build-dev clean example
+.PHONY: build build-ui build-agent build-go build-server build-plugins build-plugin-weaver get-weaver build-dev test cover clean example
 
 VERSION ?= $(shell git describe --tags --always --dirty)
 GITCOMMIT := $(shell git rev-parse --short HEAD)
@@ -6,6 +6,11 @@ GITCOMMIT := $(shell git rev-parse --short HEAD)
 GOLDFLAGS = -X github.com/otelfleet/otelfleet/pkg/version.Version=${VERSION} \
 	-X github.com/otelfleet/otelfleet/pkg/version.Commit=${GITCOMMIT}
 
+
+GO ?= go
+# Set any default go test build tags
+BUILDTAGS :=
+GO_TESTFLAGS := -race
 
 UI_DIST := pkg/services/ui/dist
 PLUGINS_DIR := ./plugins
@@ -60,6 +65,22 @@ build-dev:
 	go build -tags insecure -o ./bin/otelfleet ./cmd/server/main.go
 	go build -tags insecure -o ./bin/agent ./cmd/agent/
 	$(foreach p,$(PLUGINS),go build -tags insecure -o $(PLUGINS_DIR)/plugin_$(p) ./cmd/plugin/$(p) &&) true
+
+test: ## Runs the go tests.
+	@echo "==> $@"
+	$(GO) tool gotestsum --rerun-fails --packages="./..." -- $(GO_TESTFLAGS) -tags "$(BUILDTAGS)"
+
+cover: ## Runs go test with coverage
+	@echo "==> $@"
+	@# coverage goes to a directory rather than -coverprofile so that tests
+	@# rerun by --rerun-fails add to it instead of overwriting it
+	@rm -rf .coverdata && mkdir -p .coverdata
+	$(GO) tool gotestsum --rerun-fails --packages="./..." -- \
+		$(GO_TESTFLAGS) -tags "$(BUILDTAGS)" -cover -args -test.gocoverdir=$(CURDIR)/.coverdata
+	$(GO) tool covdata textfmt -i=.coverdata -o coverage.txt
+	@sed -i.bak '/\.pb\.go\:/d' coverage.txt
+	@sed -i.bak '/\.connect\.go\:/d' coverage.txt
+	@rm -f coverage.txt.bak
 
 clean:
 	rm -rf ./otelfleet.kv/ $(PLUGINS_DIR)/
