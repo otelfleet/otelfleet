@@ -30,7 +30,6 @@ var errWeaver = errors.New("weaver failed")
 
 func testConfig() *config.ValidationConfig {
 	return &config.ValidationConfig{
-		Registry:       "./registry",
 		SampleInterval: sampleInterval,
 		AbsentAfter:    absentAfter,
 	}
