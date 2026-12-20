@@ -444,13 +444,9 @@ func checkExecutable(path string) error {
 	return nil
 }
 
-const (
-	DefaultValidationRegistry = "https://github.com/open-telemetry/semantic-conventions.git@v1.40.0[model]"
-	minSampleInterval         = 10 * time.Second
-)
+const minSampleInterval = 10 * time.Second
 
 type ValidationConfig struct {
-	Registry       string        `yaml:"registry"`
 	SampleInterval time.Duration `yaml:"sample_interval"`
 	AbsentAfter    time.Duration `yaml:"absent_after"`
 	CacheDir       string        `yaml:"cache_dir"`
@@ -459,9 +455,6 @@ type ValidationConfig struct {
 }
 
 func (v *ValidationConfig) Sanitize() {
-	if v.Registry == "" {
-		v.Registry = DefaultValidationRegistry
-	}
 	if v.SampleInterval == 0 {
 		v.SampleInterval = time.Minute
 	}
@@ -475,9 +468,6 @@ func (v *ValidationConfig) Sanitize() {
 
 // Validate resolves the plugin to <cwd>/plugins/plugin_weaver.
 func (v *ValidationConfig) Validate() error {
-	if err := validateRegistryPinned(v.Registry); err != nil {
-		return err
-	}
 	if v.SampleInterval < minSampleInterval {
 		return fmt.Errorf("sample_interval must be at least %s, got %s", minSampleInterval, v.SampleInterval)
 	}
@@ -494,29 +484,6 @@ func (v *ValidationConfig) Validate() error {
 
 func (v *ValidationConfig) Plugin() string {
 	return v.plugin
-}
-
-// validateRegistryPinned requires git registries (<url>.git[@ref][[subdir]]) to carry a non-empty @ref.
-func validateRegistryPinned(registry string) error {
-	if registry == "" {
-		return errors.New("registry must be set")
-	}
-	repo := registry
-	if i := strings.LastIndex(repo, "["); i >= 0 && strings.HasSuffix(repo, "]") {
-		repo = repo[:i]
-	}
-	i := strings.LastIndex(repo, ".git")
-	if i < 0 {
-		return nil
-	}
-	rest := repo[i+len(".git"):]
-	if rest != "" && !strings.HasPrefix(rest, "@") {
-		return nil
-	}
-	if len(rest) <= 1 {
-		return fmt.Errorf("git registry %q must be pinned with @<refspec>", registry)
-	}
-	return nil
 }
 
 type StorageConfigClient struct {

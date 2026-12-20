@@ -52,3 +52,4 @@ otelfleet.weaver
 
 /pkg/services/ui/dist/*
 !/pkg/services/ui/dist/.gitkeep
+dev/

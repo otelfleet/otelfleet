@@ -10,6 +10,9 @@ import (
 
 // Ingester receives OTLP protobuf bodies compressed per contentEncoding.
 // Delivery is best effort; ErrUnavailable tells exporters to retry.
+//
+// TODO : we need to differentiate between collector metrics and our layered metrics.
+// Layered metrics are allowed to have certain attributes, while collector metrics will be stripped of those attributes.
 type Ingester interface {
 	Ingest(ctx context.Context, body []byte, contentEncoding string) error
 }

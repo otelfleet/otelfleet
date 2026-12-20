@@ -31,6 +31,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	su "github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 	"github.com/otelfleet/otelfleet/pkg/weaver"
+	"github.com/otelfleet/otelfleet/pkg/weaver/registry"
 	"github.com/rs/cors"
 	"github.com/samber/lo"
 	"golang.org/x/net/http2"
@@ -209,9 +210,13 @@ func (o *OtelFleet) setupModuleManager() error {
 			Logger: logger,
 			Agents: o.deployMgr,
 			OpenChecker: func(ctx context.Context, onFinding func(weaver.Finding)) (validation.Checker, error) {
+				reg, err := registry.Resolve(registry.Builtin, cfg.CacheDir)
+				if err != nil {
+					return nil, err
+				}
 				c, err := weaver.NewCLI(ctx, weaver.CLIOptions{
 					Binary:    cfg.Plugin(),
-					Registry:  cfg.Registry,
+					Registry:  reg,
 					CacheDir:  cfg.CacheDir,
 					OnFinding: onFinding,
 					Logger:    logger,

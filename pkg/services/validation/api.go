@@ -7,6 +7,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/api/validation/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/validation/v1alpha1/v1alpha1connect"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
+	"github.com/otelfleet/otelfleet/pkg/weaver/registry"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -23,7 +24,7 @@ func (s *Service) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
 func (s *Service) GetStatus(context.Context, *connect.Request[v1alpha1.GetStatusRequest]) (*connect.Response[v1alpha1.GetStatusResponse], error) {
 	st := &v1alpha1.ValidationStatus{
 		State:                v1alpha1.CheckerState_CHECKER_STATE_STARTING,
-		Registry:             s.Config.Registry,
+		Registry:             registry.Builtin,
 		ObserveDropped:       s.observeDropped.Load(),
 		CheckSkipped:         s.checkSkipped.Load(),
 		CheckFailed:          s.checkFailed.Load(),

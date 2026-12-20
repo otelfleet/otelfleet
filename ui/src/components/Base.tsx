@@ -21,7 +21,7 @@ import {
     type MantineColorScheme,
 } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks'
-import { GitHubLogoIcon, DashboardIcon, SunIcon, MoonIcon, StackIcon, IdCardIcon, RocketIcon, MixerHorizontalIcon, CubeIcon, ArchiveIcon, FileTextIcon, LockClosedIcon, GearIcon, LayersIcon, BackpackIcon, ActivityLogIcon, ReaderIcon, TextAlignLeftIcon } from '@radix-ui/react-icons';
+import { GitHubLogoIcon, DashboardIcon, SunIcon, MoonIcon, StackIcon, IdCardIcon, RocketIcon, MixerHorizontalIcon, CubeIcon, ArchiveIcon, FileTextIcon, LockClosedIcon, GearIcon, LayersIcon, BackpackIcon, ActivityLogIcon, ReaderIcon, TextAlignLeftIcon, CheckboxIcon } from '@radix-ui/react-icons';
 import { COMPONENT_ENTITY_TYPES, COLLECTOR_ENTITY_TYPES } from '../resources/entityTypes';
 
 const ColorSchemeToggle: FC = () => {
@@ -46,7 +46,7 @@ const NAV_GROUP_PREFIXES: Record<string, string[]> = {
     registries: ['/registries'],
     configs: ['/resources'],
     components: COMPONENT_ENTITY_TYPES.map((entityType) => `/resources/${entityType.slug}`),
-    collectors: ['/deployments', '/configfilter', '/metrics', '/logs', '/traces'],
+    collectors: ['/deployments', '/configfilter', '/metrics', '/logs', '/traces', '/validation'],
 };
 
 function navGroupsContaining(pathname: string): string[] {
@@ -153,6 +153,7 @@ const FleetNav: FC = () => {
                 <NavLink component={Link} to="/metrics" active={isCurrent("/metrics")} label="Metrics" leftSection={<ActivityLogIcon />} />
                 <NavLink component={Link} to="/logs" active={isCurrent("/logs")} label="Logs" leftSection={<ReaderIcon />} />
                 <NavLink component={Link} to="/traces" active={isCurrent("/traces")} label="Traces" leftSection={<TextAlignLeftIcon />} />
+                <NavLink component={Link} to="/validation" active={isCurrent("/validation")} label="Validation" leftSection={<CheckboxIcon />} />
             </NavLink>
         </Stack>
     );

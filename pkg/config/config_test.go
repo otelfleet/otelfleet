@@ -269,7 +269,6 @@ func TestValidationConfig(t *testing.T) {
 		var cfg config.Config
 		require.NoError(t, yaml.Unmarshal([]byte("validation: {}\n"), &cfg))
 		cfg.Sanitize()
-		assert.Equal(t, config.DefaultValidationRegistry, cfg.Validation.Registry)
 		assert.Equal(t, time.Minute, cfg.Validation.SampleInterval)
 		assert.Equal(t, 10*time.Minute, cfg.Validation.AbsentAfter)
 	})
@@ -278,37 +277,12 @@ func TestValidationConfig(t *testing.T) {
 		var cfg config.Config
 		cfg.Sanitize()
 		require.NotNil(t, cfg.Validation)
-		assert.Equal(t, config.DefaultValidationRegistry, cfg.Validation.Registry)
 	})
 
 	t.Run("explicit storage without validation disables it", func(t *testing.T) {
 		cfg := config.Config{StorageConfig: &config.StorageConfig{File: &config.StorageConfigFilesystem{Path: "./kv"}}}
 		cfg.Sanitize()
 		assert.Nil(t, cfg.Validation)
-	})
-
-	t.Run("registry pinning", func(t *testing.T) {
-		for _, tc := range []struct {
-			registry string
-			wantErr  bool
-		}{
-			{registry: "https://github.com/open-telemetry/semantic-conventions.git[model]", wantErr: true},
-			{registry: "https://github.com/open-telemetry/semantic-conventions.git", wantErr: true},
-			{registry: "https://github.com/open-telemetry/semantic-conventions.git@[model]", wantErr: true},
-			{registry: "https://github.com/open-telemetry/semantic-conventions.git@v1.40.0[model]"},
-			{registry: "https://github.com/open-telemetry/semantic-conventions.git@v1.40.0"},
-			{registry: "./registry"},
-		} {
-			chdirWithWeaverPlugin(t, 0o755)
-			v := &config.ValidationConfig{Registry: tc.registry}
-			v.Sanitize()
-			err := v.Validate()
-			if tc.wantErr {
-				assert.Error(t, err, tc.registry)
-			} else {
-				assert.NoError(t, err, tc.registry)
-			}
-		}
 	})
 
 	t.Run("plugin resolves to absolute cwd path", func(t *testing.T) {

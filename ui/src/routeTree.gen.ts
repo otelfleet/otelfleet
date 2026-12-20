@@ -17,6 +17,7 @@ import { Route as LogsRouteImport } from './routes/logs'
 import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as TracesRouteImport } from './routes/traces'
+import { Route as ValidationRouteImport } from './routes/validation'
 import { Route as ConfigfilterEditorRouteImport } from './routes/configfilter_.editor'
 import { Route as DeploymentsAgentIdRouteImport } from './routes/deployments.$agentId'
 import { Route as ResourcesTypeRouteImport } from './routes/resources.$type'
@@ -64,6 +65,11 @@ const TracesRoute = TracesRouteImport.update({
   path: '/traces',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ValidationRoute = ValidationRouteImport.update({
+  id: '/validation',
+  path: '/validation',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConfigfilterEditorRoute = ConfigfilterEditorRouteImport.update({
   id: '/configfilter_/editor',
   path: '/configfilter/editor',
@@ -104,6 +110,7 @@ export interface FileRoutesByFullPath {
   '/metrics': typeof MetricsRoute
   '/tokens': typeof TokensRouteWithChildren
   '/traces': typeof TracesRoute
+  '/validation': typeof ValidationRoute
   '/configfilter/editor': typeof ConfigfilterEditorRoute
   '/deployments/$agentId': typeof DeploymentsAgentIdRoute
   '/resources/$type': typeof ResourcesTypeRoute
@@ -120,6 +127,7 @@ export interface FileRoutesByTo {
   '/metrics': typeof MetricsRoute
   '/tokens': typeof TokensRouteWithChildren
   '/traces': typeof TracesRoute
+  '/validation': typeof ValidationRoute
   '/configfilter/editor': typeof ConfigfilterEditorRoute
   '/deployments/$agentId': typeof DeploymentsAgentIdRoute
   '/resources/$type': typeof ResourcesTypeRoute
@@ -137,6 +145,7 @@ export interface FileRoutesById {
   '/metrics': typeof MetricsRoute
   '/tokens': typeof TokensRouteWithChildren
   '/traces': typeof TracesRoute
+  '/validation': typeof ValidationRoute
   '/configfilter_/editor': typeof ConfigfilterEditorRoute
   '/deployments/$agentId': typeof DeploymentsAgentIdRoute
   '/resources/$type': typeof ResourcesTypeRoute
@@ -155,6 +164,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/tokens'
     | '/traces'
+    | '/validation'
     | '/configfilter/editor'
     | '/deployments/$agentId'
     | '/resources/$type'
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/tokens'
     | '/traces'
+    | '/validation'
     | '/configfilter/editor'
     | '/deployments/$agentId'
     | '/resources/$type'
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/tokens'
     | '/traces'
+    | '/validation'
     | '/configfilter_/editor'
     | '/deployments/$agentId'
     | '/resources/$type'
@@ -204,6 +216,7 @@ export interface RootRouteChildren {
   MetricsRoute: typeof MetricsRoute
   TokensRoute: typeof TokensRouteWithChildren
   TracesRoute: typeof TracesRoute
+  ValidationRoute: typeof ValidationRoute
   ConfigfilterEditorRoute: typeof ConfigfilterEditorRoute
   ResourcesTypeRoute: typeof ResourcesTypeRoute
   TokensCreateRoute: typeof TokensCreateRoute
@@ -266,6 +279,13 @@ declare module '@tanstack/react-router' {
       path: '/traces'
       fullPath: '/traces'
       preLoaderRoute: typeof TracesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/validation': {
+      id: '/validation'
+      path: '/validation'
+      fullPath: '/validation'
+      preLoaderRoute: typeof ValidationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/configfilter_/editor': {
@@ -345,6 +365,7 @@ const rootRouteChildren: RootRouteChildren = {
   MetricsRoute: MetricsRoute,
   TokensRoute: TokensRouteWithChildren,
   TracesRoute: TracesRoute,
+  ValidationRoute: ValidationRoute,
   ConfigfilterEditorRoute: ConfigfilterEditorRoute,
   ResourcesTypeRoute: ResourcesTypeRoute,
   TokensCreateRoute: TokensCreateRoute,
