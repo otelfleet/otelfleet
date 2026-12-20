@@ -1,5 +1,5 @@
 import { CollectorService } from '../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
-import type { CollectorDescriptionAndStatus } from '../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
+import type { CollectorView } from '../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import { useClient } from '../api';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { notifyGRPCError } from '../api/notifications';
@@ -8,12 +8,13 @@ import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { CheckCircledIcon } from '@radix-ui/react-icons';
 import { Table } from '../components/Table'
+import { PageHeader } from '../components/page/PageHeader'
 import { buildAgentColumns } from '../components/agents/agentColumns'
 
 export const AgentPage = () => {
     const agentClient = useClient(CollectorService);
 
-    const [agentsState, setAgentsState] = useState<CollectorDescriptionAndStatus[]>([]);
+    const [agentsState, setAgentsState] = useState<CollectorView[]>([]);
     const [deleteModalOpened, { open: openDeleteModal, close: closeDeleteModal }] = useDisclosure(false);
     const [agentToDelete, setAgentToDelete] = useState<{ id: string; name: string } | null>(null);
     const [deleting, setDeleting] = useState(false);
@@ -66,11 +67,11 @@ export const AgentPage = () => {
 
     return (
         <>
-            <Table<CollectorDescriptionAndStatus>
-                title="OpenTelemetry Collector agents"
+            <PageHeader title="Deployments" />
+            <Table<CollectorView>
                 data={agentsState}
                 columns={agentColumns}
-                rowKey={(row) => row.collector?.id ?? ''}
+                rowKey={(row) => row.desc?.id ?? ''}
                 expandedContent={(row) => {
                     const error = row.status?.health?.lastError;
                     if (!error) return null;
@@ -94,7 +95,7 @@ export const AgentPage = () => {
                     </Text>
                     <Group justify="flex-end" mt="md">
                         <Button variant="default" onClick={closeDeleteModal}>Cancel</Button>
-                        <Button color="red" onClick={handleDeleteAgent} loading={deleting}>
+                        <Button variant="filled" color="red" onClick={handleDeleteAgent} loading={deleting}>
                             Delete Agent
                         </Button>
                     </Group>

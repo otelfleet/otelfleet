@@ -1,5 +1,5 @@
 import { useState } from "react";
-import MonacoEditor, { type OnMount } from "@monaco-editor/react";
+import MonacoEditor, { type OnMount } from "../monaco";
 import { Box, Group, Paper, SegmentedControl } from '@mantine/core';
 import { useMonacoTheme } from "../hooks/useMonacoTheme";
 import PipelineGraph from "../pipelines/Pipeline";
@@ -102,7 +102,7 @@ export function ConfigViewer({ config, height }: ConfigViewerProps) {
                             flex: 1,
                             minHeight: 0,
                             overflow: 'hidden',
-                            backgroundColor: 'var(--elevation-surface-bg)',
+                            backgroundColor: 'var(--fleet-well)',
                         }}
                     >
                         <PipelineGraph key={viewMode} value={content} />

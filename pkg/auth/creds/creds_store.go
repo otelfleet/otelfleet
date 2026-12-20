@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/url"
+	"os"
 	"sync"
 	"time"
 
@@ -44,7 +45,10 @@ func (c *CollectorCredential) TLSCertificate(caPEM []byte) *protobufs.TLSCertifi
 	}
 }
 
+// TODO : this interface doesn't handle renewing credentials
 type Store interface {
+	// ServerCA returns a copy of the public server trust bundle
+	ServerCA() []byte
 	Get(ctx context.Context, deployID string) (CollectorCredential, error)
 	Issue(ctx context.Context, deployID string) (CollectorCredential, error)
 }
@@ -55,13 +59,19 @@ type credentialStoreInMemory struct {
 	ca          *x509.Certificate
 	caKey       crypto.Signer
 	validFor    time.Duration
+	serverCA    []byte
 }
 
-func NewInMem(certConfig config.CollectorCertConfig) (Store, error) {
-	if err := certConfig.Validate(); err != nil {
+func NewInMem(certConfig config.CertConfig) (Store, error) {
+	if err := certConfig.Collectors.Validate(); err != nil {
 		return nil, fmt.Errorf("validate collector certificate config: %w", err)
 	}
-	ca, caKey, err := loadCollectorCA(certConfig)
+	ca, caKey, err := loadCollectorCA(certConfig.Collectors)
+	if err != nil {
+		return nil, err
+	}
+
+	serverCA, err := loadServerCA(certConfig.Server.CaCertFile)
 	if err != nil {
 		return nil, err
 	}
@@ -70,8 +80,40 @@ func NewInMem(certConfig config.CollectorCertConfig) (Store, error) {
 		credentials: make(map[string]CollectorCredential),
 		ca:          ca,
 		caKey:       caKey,
-		validFor:    certConfig.ValidFor,
+		validFor:    certConfig.Collectors.ValidFor,
+		serverCA:    serverCA,
 	}, nil
+}
+
+func (s *credentialStoreInMemory) ServerCA() []byte {
+	return bytes.Clone(s.serverCA)
+}
+
+func loadServerCA(path string) ([]byte, error) {
+	caPEM, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read server CA certificate: %w", err)
+	}
+	if len(bytes.TrimSpace(caPEM)) == 0 {
+		return nil, errors.New("server CA bundle is empty")
+	}
+	for rest := bytes.TrimSpace(caPEM); len(rest) > 0; rest = bytes.TrimSpace(rest) {
+		if !bytes.HasPrefix(rest, []byte("-----BEGIN ")) {
+			return nil, errors.New("server CA bundle contains non-PEM data")
+		}
+		block, remaining := pem.Decode(rest)
+		if block == nil {
+			return nil, errors.New("server CA bundle contains invalid PEM")
+		}
+		if block.Type != "CERTIFICATE" {
+			return nil, fmt.Errorf("server CA bundle contains %s; supply a certificate-only trust bundle", block.Type)
+		}
+		if _, err := x509.ParseCertificate(block.Bytes); err != nil {
+			return nil, fmt.Errorf("parse server CA certificate: %w", err)
+		}
+		rest = remaining
+	}
+	return caPEM, nil
 }
 
 func (s *credentialStoreInMemory) Get(ctx context.Context, deployID string) (CollectorCredential, error) {

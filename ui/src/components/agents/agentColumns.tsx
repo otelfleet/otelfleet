@@ -4,7 +4,7 @@ import { TrashIcon } from '@radix-ui/react-icons';
 import type { CollectorView } from '../../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import type { ColumnConfig } from '../Table';
 import {
-    StatusBadge,
+    CollectorStateBadge,
     HealthBadge,
     ConfigSyncStatusBadge,
 } from './agentTable';
@@ -35,7 +35,7 @@ export function buildAgentColumns({
             label: 'Connection',
             visible: true,
             render: (_: unknown, row: CollectorView) => {
-                return <StatusBadge state={row.status?.connStatus?.state ?? 0} />
+                return <CollectorStateBadge state={row.status?.connStatus?.state ?? 0} />
             }
         },
         {

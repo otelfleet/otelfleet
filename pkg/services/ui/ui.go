@@ -65,6 +65,7 @@ func (u *UIService) newEmbeddedHandler(assets fs.FS) (http.Handler, error) {
 	fileServer := http.FileServer(http.FS(assets))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 		clean := strings.TrimPrefix(r.URL.Path, "/")
 		if clean == "" || clean == "index.html" {
 			serveIndex(w, index)
@@ -78,6 +79,14 @@ func (u *UIService) newEmbeddedHandler(assets fs.FS) (http.Handler, error) {
 		serveIndex(w, index)
 	}), nil
 }
+
+// Restricts the UI to loading resources from its own origin.
+// FIXME: add the API origin to connect-src when VITE_API_BASE_URL is a different origin.
+const contentSecurityPolicy = "default-src 'self'; " +
+	"style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data: blob:; " +
+	"font-src 'self' data:; " +
+	"worker-src 'self' blob:"
 
 func newUpstreamProxy(upstream string) (http.Handler, error) {
 	target, err := url.Parse(upstream)
@@ -94,12 +103,12 @@ func serveIndex(w http.ResponseWriter, index []byte) {
 }
 
 func (u *UIService) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
-	u.mountWithRegistrar(reg)
+	u.mountWithRegistrar(reg, reg.WithAuth(otelfleetsvc.AuthPolicy{LoginURL: "/auth/login"}))
 }
 
 // mount remains as a small uninstrumented helper for focused router tests.
 func (u *UIService) mount(router *mux.Router) {
-	u.mountWithRegistrar(uiMuxRegistrar{router})
+	u.mountWithRegistrar(uiMuxRegistrar{router}, uiMuxRegistrar{router})
 }
 
 type uiRegistrar interface {
@@ -118,14 +127,14 @@ func (r uiMuxRegistrar) HandlePrefix(prefix string, handler http.Handler) *mux.R
 	return r.PathPrefix(prefix).Handler(handler)
 }
 
-func (u *UIService) mountWithRegistrar(reg uiRegistrar) {
+func (u *UIService) mountWithRegistrar(reg, pages uiRegistrar) {
 	prefix := strings.TrimRight(u.cfg.PathPrefix, "/")
 	if prefix == "" {
-		reg.HandlePrefix("/", u.handler)
+		pages.HandlePrefix("/", u.handler)
 		return
 	}
-	reg.HandlePrefix(prefix+"/", http.StripPrefix(prefix, u.handler))
-	reg.Handle(prefix, http.StripPrefix(prefix, u.handler))
+	pages.HandlePrefix(prefix+"/", http.StripPrefix(prefix, u.handler))
+	pages.Handle(prefix, http.StripPrefix(prefix, u.handler))
 
 	// Only register the catch-all when standalone; in all-in-one it would
 	// shadow the API modules' routes on the shared listener.

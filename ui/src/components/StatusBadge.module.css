@@ -1,0 +1,42 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+  color: var(--tone);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.badge::before {
+  content: '';
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge[data-tone='neutral'] {
+  --tone: var(--status-neutral);
+}
+
+.badge[data-tone='ok'] {
+  --tone: var(--status-ok);
+}
+
+.badge[data-tone='warn'] {
+  --tone: var(--status-warn);
+}
+
+.badge[data-tone='info'] {
+  --tone: var(--status-info);
+}
+
+.badge[data-tone='error'] {
+  --tone: var(--status-error);
+}

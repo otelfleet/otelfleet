@@ -1,0 +1,337 @@
+package config_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/otelfleet/otelfleet/pkg/config"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
+)
+
+func writePlugin(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("#!/bin/sh\n"), mode))
+}
+
+var pluginKinds = []string{"metrics", "logs", "traces"}
+
+func embeddedPlugin(kind string, b *config.StorageConfigPlugin) *config.StorageConfigEmbedded {
+	switch kind {
+	case "logs":
+		return &config.StorageConfigEmbedded{Logs: b}
+	case "traces":
+		return &config.StorageConfigEmbedded{Traces: b}
+	}
+	return &config.StorageConfigEmbedded{Metrics: b}
+}
+
+func embeddedPluginOf(kind string, cfg *config.StorageConfig) *config.StorageConfigPlugin {
+	switch kind {
+	case "logs":
+		return cfg.EmbeddedLogs()
+	case "traces":
+		return cfg.EmbeddedTraces()
+	}
+	return cfg.EmbeddedMetrics()
+}
+
+func TestStorageConfigValidateEmbedded(t *testing.T) {
+	plugin := filepath.Join(t.TempDir(), "plugin")
+	writePlugin(t, plugin, 0o755)
+	file := &config.StorageConfigFilesystem{Path: "./kv"}
+	for _, kind := range pluginKinds {
+		embedded := func(path string, retention time.Duration) *config.StorageConfigEmbedded {
+			return embeddedPlugin(kind, &config.StorageConfigPlugin{Path: path, Retention: retention, Plugin: plugin})
+		}
+		for _, tc := range []struct {
+			name    string
+			cfg     config.StorageConfig
+			wantErr bool
+		}{
+			{
+				name: "valid",
+				cfg:  config.StorageConfig{File: file, Embedded: embedded("./data", 24*time.Hour)},
+			},
+			{
+				name: "no plugins",
+				cfg:  config.StorageConfig{File: file, Embedded: &config.StorageConfigEmbedded{}},
+			},
+			{
+				name:    "missing file storage",
+				cfg:     config.StorageConfig{Client: &config.StorageConfigClient{HttpAddr: "x:1"}, Embedded: embedded("./data", 24*time.Hour)},
+				wantErr: true,
+			},
+			{
+				name:    "missing path",
+				cfg:     config.StorageConfig{File: file, Embedded: embedded("", 24*time.Hour)},
+				wantErr: true,
+			},
+			{
+				name:    "retention below minimum",
+				cfg:     config.StorageConfig{File: file, Embedded: embedded("./data", time.Hour)},
+				wantErr: true,
+			},
+		} {
+			t.Run(kind+" "+tc.name, func(t *testing.T) {
+				err := tc.cfg.Validate()
+				if tc.wantErr {
+					assert.Error(t, err)
+					return
+				}
+				assert.NoError(t, err)
+			})
+		}
+	}
+}
+
+func TestStorageConfigPluginResolution(t *testing.T) {
+	for _, kind := range pluginKinds {
+		newCfg := func(plugin string) *config.StorageConfig {
+			return &config.StorageConfig{
+				File: &config.StorageConfigFilesystem{Path: "./kv"},
+				Embedded: embeddedPlugin(kind, &config.StorageConfigPlugin{
+					Path: "./data", Retention: 24 * time.Hour, Plugin: plugin,
+				}),
+			}
+		}
+
+		t.Run(kind+" empty resolves to cwd plugins dir", func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+			cwd, err := os.Getwd()
+			require.NoError(t, err)
+			want := filepath.Join(cwd, "plugins", "plugin_"+kind)
+			writePlugin(t, want, 0o755)
+
+			cfg := newCfg("")
+			require.NoError(t, cfg.Validate())
+			assert.Equal(t, want, embeddedPluginOf(kind, cfg).Plugin)
+		})
+
+		t.Run(kind+" explicit path kept", func(t *testing.T) {
+			plugin := filepath.Join(t.TempDir(), "custom")
+			writePlugin(t, plugin, 0o755)
+			cfg := newCfg(plugin)
+			require.NoError(t, cfg.Validate())
+			assert.Equal(t, plugin, embeddedPluginOf(kind, cfg).Plugin)
+		})
+
+		t.Run(kind+" missing plugin fails", func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			assert.Error(t, newCfg("").Validate())
+			assert.Error(t, newCfg(filepath.Join(t.TempDir(), "missing")).Validate())
+		})
+
+		t.Run(kind+" non-executable plugin fails", func(t *testing.T) {
+			plugin := filepath.Join(t.TempDir(), "plain")
+			writePlugin(t, plugin, 0o644)
+			assert.Error(t, newCfg(plugin).Validate())
+		})
+	}
+}
+
+func TestStorageConfigYAML(t *testing.T) {
+	t.Run("embedded plugins", func(t *testing.T) {
+		cfg := &config.Config{}
+		require.NoError(t, yaml.Unmarshal([]byte(`
+storage:
+  file:
+    path: ./kv
+  embedded:
+    metrics:
+      path: ./tsdb
+      retention: 720h
+    logs:
+      path: ./logs
+      retention: 168h
+      plugin: /opt/plugin_logs
+    traces:
+      path: ./traces
+      retention: 168h
+`), cfg))
+		assert.Equal(t, &config.StorageConfigPlugin{Path: "./tsdb", Retention: 720 * time.Hour}, cfg.StorageConfig.EmbeddedMetrics())
+		assert.Equal(t, &config.StorageConfigPlugin{Path: "./logs", Retention: 168 * time.Hour, Plugin: "/opt/plugin_logs"}, cfg.StorageConfig.EmbeddedLogs())
+		assert.Equal(t, &config.StorageConfigPlugin{Path: "./traces", Retention: 168 * time.Hour}, cfg.StorageConfig.EmbeddedTraces())
+	})
+
+	t.Run("tsdb rejected", func(t *testing.T) {
+		cfg := &config.Config{}
+		assert.Error(t, yaml.Unmarshal([]byte(`
+storage:
+  file:
+    path: ./kv
+  tsdb:
+    path: ./tsdb
+`), cfg))
+	})
+}
+
+func TestSanitizeGatewayDefaults(t *testing.T) {
+	oauth := func() *config.OauthConfig { return &config.OauthConfig{} }
+	for _, tc := range []struct {
+		name          string
+		cfg           config.Config
+		wantAdvertise string
+		wantRedirect  string
+	}{
+		{
+			name:          "unspecified ipv4 listener",
+			cfg:           config.Config{Oauth: oauth()},
+			wantAdvertise: "localhost:16587",
+			wantRedirect:  "http://localhost:16587/auth/callback",
+		},
+		{
+			name:          "unspecified ipv6 listener",
+			cfg:           config.Config{HttpListenAddr: "[::]:8080", Oauth: oauth()},
+			wantAdvertise: "localhost:8080",
+			wantRedirect:  "http://localhost:8080/auth/callback",
+		},
+		{
+			name:          "specific listener",
+			cfg:           config.Config{HttpListenAddr: "10.0.0.1:8080", Oauth: oauth()},
+			wantAdvertise: "10.0.0.1:8080",
+			wantRedirect:  "http://10.0.0.1:8080/auth/callback",
+		},
+		{
+			name:          "explicit advertise with tls",
+			cfg:           config.Config{GatewayAdvertiseAddr: "fleet.example.com", Certificates: &config.CertConfig{}, Oauth: oauth()},
+			wantAdvertise: "fleet.example.com",
+			wantRedirect:  "https://fleet.example.com/auth/callback",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.cfg.Sanitize()
+			assert.Equal(t, tc.wantAdvertise, tc.cfg.GatewayAdvertiseAddr)
+			assert.Equal(t, tc.wantAdvertise, tc.cfg.OTLP.AdvertiseAddr)
+			assert.Equal(t, tc.wantRedirect, tc.cfg.Oauth.RedirectURL)
+		})
+	}
+}
+
+func TestSanitizeStorageDefaults(t *testing.T) {
+	t.Run("zero config enables embedded plugins", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		cwd, err := os.Getwd()
+		require.NoError(t, err)
+		for _, kind := range pluginKinds {
+			writePlugin(t, filepath.Join(cwd, "plugins", "plugin_"+kind), 0o755)
+		}
+
+		cfg := &config.Config{}
+		cfg.Sanitize()
+		require.NotNil(t, cfg.StorageConfig.EmbeddedMetrics())
+		require.NotNil(t, cfg.StorageConfig.EmbeddedLogs())
+		assert.Equal(t, "./otelfleet.logs", cfg.StorageConfig.EmbeddedLogs().Path)
+		assert.Equal(t, 7*24*time.Hour, cfg.StorageConfig.EmbeddedLogs().Retention)
+		require.NotNil(t, cfg.StorageConfig.EmbeddedTraces())
+		assert.Equal(t, "./otelfleet.traces", cfg.StorageConfig.EmbeddedTraces().Path)
+		assert.Equal(t, 7*24*time.Hour, cfg.StorageConfig.EmbeddedTraces().Retention)
+		assert.NoError(t, cfg.StorageConfig.Validate())
+	})
+
+	t.Run("explicit storage without embedded disables it", func(t *testing.T) {
+		cfg := &config.Config{StorageConfig: &config.StorageConfig{File: &config.StorageConfigFilesystem{Path: "./kv"}}}
+		cfg.Sanitize()
+		assert.Nil(t, cfg.StorageConfig.EmbeddedMetrics())
+		assert.Nil(t, cfg.StorageConfig.EmbeddedLogs())
+		assert.Nil(t, cfg.StorageConfig.EmbeddedTraces())
+	})
+
+	t.Run("explicit embedded without logs or traces disables them", func(t *testing.T) {
+		cfg := &config.Config{StorageConfig: &config.StorageConfig{
+			File:     &config.StorageConfigFilesystem{Path: "./kv"},
+			Embedded: &config.StorageConfigEmbedded{Metrics: &config.StorageConfigPlugin{Path: "./tsdb", Retention: 24 * time.Hour}},
+		}}
+		cfg.Sanitize()
+		assert.NotNil(t, cfg.StorageConfig.EmbeddedMetrics())
+		assert.Nil(t, cfg.StorageConfig.EmbeddedLogs())
+		assert.Nil(t, cfg.StorageConfig.EmbeddedTraces())
+	})
+}
+
+func chdirWithWeaverPlugin(t *testing.T, mode os.FileMode) string {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+	plugin := filepath.Join(cwd, "plugins", "plugin_weaver")
+	writePlugin(t, plugin, mode)
+	return plugin
+}
+
+func TestValidationConfig(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		var cfg config.Config
+		require.NoError(t, yaml.Unmarshal([]byte("validation: {}\n"), &cfg))
+		cfg.Sanitize()
+		assert.Equal(t, time.Minute, cfg.Validation.SampleInterval)
+		assert.Equal(t, 10*time.Minute, cfg.Validation.AbsentAfter)
+	})
+
+	t.Run("zero config enables validation", func(t *testing.T) {
+		var cfg config.Config
+		cfg.Sanitize()
+		require.NotNil(t, cfg.Validation)
+	})
+
+	t.Run("explicit storage without validation disables it", func(t *testing.T) {
+		cfg := config.Config{StorageConfig: &config.StorageConfig{File: &config.StorageConfigFilesystem{Path: "./kv"}}}
+		cfg.Sanitize()
+		assert.Nil(t, cfg.Validation)
+	})
+
+	t.Run("plugin resolves to absolute cwd path", func(t *testing.T) {
+		plugin := chdirWithWeaverPlugin(t, 0o755)
+		v := &config.ValidationConfig{}
+		v.Sanitize()
+		require.NoError(t, v.Validate())
+		assert.Equal(t, plugin, v.Plugin())
+		assert.True(t, filepath.IsAbs(v.Plugin()))
+	})
+
+	t.Run("missing plugin fails", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		v := &config.ValidationConfig{}
+		v.Sanitize()
+		assert.Error(t, v.Validate())
+	})
+
+	t.Run("non-executable plugin fails", func(t *testing.T) {
+		chdirWithWeaverPlugin(t, 0o644)
+		v := &config.ValidationConfig{}
+		v.Sanitize()
+		assert.Error(t, v.Validate())
+	})
+
+	t.Run("interval bounds", func(t *testing.T) {
+		for _, tc := range []struct {
+			name           string
+			sampleInterval time.Duration
+			absentAfter    time.Duration
+			wantErr        bool
+		}{
+			{name: "sample below min", sampleInterval: 10*time.Second - 1, absentAfter: time.Minute, wantErr: true},
+			{name: "sample at min", sampleInterval: 10 * time.Second, absentAfter: 20 * time.Second},
+			{name: "absent below 2x", sampleInterval: time.Minute, absentAfter: 2*time.Minute - 1, wantErr: true},
+			{name: "absent at 2x", sampleInterval: time.Minute, absentAfter: 2 * time.Minute},
+		} {
+			chdirWithWeaverPlugin(t, 0o755)
+			v := &config.ValidationConfig{
+				SampleInterval: tc.sampleInterval,
+				AbsentAfter:    tc.absentAfter,
+			}
+			v.Sanitize()
+			err := v.Validate()
+			if tc.wantErr {
+				assert.Error(t, err, tc.name)
+			} else {
+				assert.NoError(t, err, tc.name)
+			}
+		}
+	})
+}

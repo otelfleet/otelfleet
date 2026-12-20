@@ -4,6 +4,7 @@ import (
 	"context"
 
 	keyvalue_v1alpha1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 )
 
@@ -18,7 +19,7 @@ type TypeURLStore interface {
 	Watch(ctx context.Context, typeURL, prefix string) (<-chan *keyvalue_v1alpha1.WatchEvent, error)
 }
 
-type KeyValue[T any] interface {
+type KeyValue[T proto.Message] interface {
 	Put(ctx context.Context, key string, obj T) error
 	PutRevision(ctx context.Context, key string, revision uint64, obj T) (uint64, error)
 	Get(ctx context.Context, key string) (T, error)
@@ -30,7 +31,7 @@ type KeyValue[T any] interface {
 	Watch(ctx context.Context, prefix string) (<-chan RevisionObject[T], error)
 }
 
-type RevisionObject[T any] struct {
+type RevisionObject[T proto.Message] struct {
 	Key      string
 	Revision uint64
 	Object   T
@@ -38,7 +39,7 @@ type RevisionObject[T any] struct {
 }
 
 type KeyValueBroker[T any] interface {
-	KeyValue(prefix string) KeyValue[T]
+	KeyValue(prefix string) KeyValue[proto.Message]
 }
 
-type KVStorageFactory[T any] func() KeyValue[T]
+type KVStorageFactory[T proto.Message] func() KeyValue[T]

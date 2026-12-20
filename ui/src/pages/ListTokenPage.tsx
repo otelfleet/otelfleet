@@ -3,14 +3,16 @@ import {
   type ColumnConfig
 } from '../components/Table'
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { Box, Button, ActionIcon, Modal, Group, Text, Badge } from '@mantine/core';
+import { Box, Button, ActionIcon, Modal, Group, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useClient } from '../api';
 import { TokenService } from '../gen/api/pkg/api/bootstrap/v1alpha1/bootstrap_pb';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { BootstrapToken } from '../gen/api/pkg/api/bootstrap/v1alpha1/bootstrap_pb';
-import { CheckCircledIcon, TrashIcon, EyeOpenIcon, CopyIcon } from '@radix-ui/react-icons';
+import { ArrowRightIcon, CheckCircledIcon, TrashIcon, EyeOpenIcon, CopyIcon } from '@radix-ui/react-icons';
+import { PageHeader } from '../components/page/PageHeader';
+import { Tag } from '../components/Tag';
 import { notifyGRPCError } from '../api/notifications';
 import { Link, useNavigate } from '@tanstack/react-router';
 
@@ -134,14 +136,10 @@ export const TokenPage = () => {
         return (
           <Group gap="xs" wrap="nowrap" justify="center">
             {displayedLabels.map(([k, v]) => (
-              <Badge key={k} variant="outline" size="sm">
-                {k}={v}
-              </Badge>
+              <Tag key={k}>{k}={v}</Tag>
             ))}
             {remainingCount > 0 && (
-              <Badge variant="light" color="gray" size="sm">
-                +{remainingCount} more
-              </Badge>
+              <Tag>+{remainingCount} more</Tag>
             )}
           </Group>
         )
@@ -179,18 +177,17 @@ export const TokenPage = () => {
 
   return (
     <Box style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      <Box style={{ marginBottom: 16, display: 'flex', justifyContent: 'flex-end', flexShrink: 0 }}>
-        <Link to="/tokens/create" style={{ display: 'inline-block' }}>
-          <Button>Create Token</Button>
-        </Link>
-      </Box>
-      <Table<BootstrapToken> title="Tokens" data={tokensState} columns={tokenColumns} rowKey="ID" />
+      <PageHeader
+        title="API tokens"
+        actions={<Button component={Link} to="/tokens/create" rightSection={<ArrowRightIcon />}>Create token</Button>}
+      />
+      <Table<BootstrapToken> data={tokensState} columns={tokenColumns} rowKey="ID" />
 
       <Modal opened={deleteModalOpened} onClose={closeDeleteModal} title="Confirm Delete">
         <Text>Are you sure you want to delete this token? This action cannot be undone.</Text>
         <Group justify="flex-end" mt="md">
           <Button variant="default" onClick={closeDeleteModal}>Cancel</Button>
-          <Button color="red" onClick={handleDeleteToken}>Delete</Button>
+          <Button variant="filled" color="red" onClick={handleDeleteToken}>Delete</Button>
         </Group>
       </Modal>
     </Box>

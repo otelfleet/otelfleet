@@ -1,14 +1,16 @@
 import type { Preview } from '@storybook/tanstack-react'
 import { MantineProvider } from '@mantine/core'
+import { theme, cssVariablesResolver } from '../src/theme/theme'
 
-// Match the app's global style imports (see src/main.tsx)
-import '@mantine/core/styles.css'
-import '@mantine/notifications/styles.css'
+import '@mantine/core/styles.layer.css'
+import '@mantine/spotlight/styles.layer.css'
+import '@mantine/notifications/styles.layer.css'
+import '../src/theme/tokens.css'
 
 const preview: Preview = {
   decorators: [
     (Story) => (
-      <MantineProvider>
+      <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="auto">
         <Story />
       </MantineProvider>
     ),

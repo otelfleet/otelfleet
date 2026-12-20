@@ -9,10 +9,9 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/storage/kv"
 	"github.com/otelfleet/otelfleet/pkg/storage/kv/revision"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
-	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
-	"github.com/otelfleet/otelfleet/pkg/util/traceutil"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/protobuf/types/known/anypb"
 )
 
@@ -21,17 +20,29 @@ const (
 )
 
 type StorageProtoObject struct {
+	tracer      trace.Tracer
 	baseVersion string
 	revisions   *revision.RevisionEngine
 }
 
-func NewTypeURLStore(
-	kv kv.BaseKV,
-) *StorageProtoObject {
-	return &StorageProtoObject{
+type Option func(*StorageProtoObject)
+
+func WithTracerProvider(provider trace.TracerProvider) Option {
+	return func(s *StorageProtoObject) {
+		s.tracer = provider.Tracer("github.com/otelfleet/otelfleet/storage")
+	}
+}
+
+func NewTypeURLStore(kv kv.BaseKV, opts ...Option) *StorageProtoObject {
+	s := &StorageProtoObject{
 		baseVersion: defaultVersion,
 		revisions:   revision.NewRevisionEngine(kv),
+		tracer:      noop.NewTracerProvider().Tracer("github.com/otelfleet/otelfleet/storage"),
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 var _ object.TypeURLStore = (*StorageProtoObject)(nil)
@@ -45,7 +56,7 @@ func (s *StorageProtoObject) keyPath(typeURL, key string) string {
 }
 
 func (s *StorageProtoObject) Put(ctx context.Context, typeURL string, key string, revision uint64, obj *anypb.Any) (*keyvalue_v1alpha1.KeyValueObject, error) {
-	ctx, span := traceutil.Continue(ctx, "kv.object.Put", serviceutil.Storage, trace.WithAttributes(
+	ctx, span := s.tracer.Start(ctx, "kv.object.Put", trace.WithAttributes(
 		attribute.String("typeURL", typeURL),
 	))
 	defer span.End()
@@ -53,7 +64,7 @@ func (s *StorageProtoObject) Put(ctx context.Context, typeURL string, key string
 }
 
 func (s *StorageProtoObject) Get(ctx context.Context, typeURL string, key string) (*keyvalue_v1alpha1.KeyValueObject, error) {
-	ctx, span := traceutil.Continue(ctx, "kv.object.Get", serviceutil.Storage, trace.WithAttributes(
+	ctx, span := s.tracer.Start(ctx, "kv.object.Get", trace.WithAttributes(
 		attribute.String("typeURL", typeURL),
 	))
 	defer span.End()
@@ -61,11 +72,13 @@ func (s *StorageProtoObject) Get(ctx context.Context, typeURL string, key string
 }
 
 func (s *StorageProtoObject) GetRevision(ctx context.Context, typeURL, key string, revision uint64) (*keyvalue_v1alpha1.KeyValueObject, error) {
+	ctx, span := s.tracer.Start(ctx, "kv.object.GetRevision", trace.WithAttributes(attribute.String("typeURL", typeURL)))
+	defer span.End()
 	return s.revisions.GetRevision(ctx, s.keyPath(typeURL, key), revision)
 }
 
 func (s *StorageProtoObject) ListKeys(ctx context.Context, typeURL string) ([]string, error) {
-	ctx, span := traceutil.Continue(ctx, "kv.object.ListKeys", serviceutil.Storage, trace.WithAttributes(
+	ctx, span := s.tracer.Start(ctx, "kv.object.ListKeys", trace.WithAttributes(
 		attribute.String("typeURL", typeURL),
 	))
 	defer span.End()
@@ -82,7 +95,7 @@ func (s *StorageProtoObject) ListKeys(ctx context.Context, typeURL string) ([]st
 }
 
 func (s *StorageProtoObject) List(ctx context.Context, typeURL string) ([]*keyvalue_v1alpha1.KeyValueObject, error) {
-	ctx, span := traceutil.Continue(ctx, "kv.object.List", serviceutil.Storage, trace.WithAttributes(
+	ctx, span := s.tracer.Start(ctx, "kv.object.List", trace.WithAttributes(
 		attribute.String("typeURL", typeURL),
 	))
 	defer span.End()
@@ -103,7 +116,7 @@ func (s *StorageProtoObject) List(ctx context.Context, typeURL string) ([]*keyva
 }
 
 func (s *StorageProtoObject) Delete(ctx context.Context, typeURL, key string) error {
-	ctx, span := traceutil.Continue(ctx, "kv.object.Delete", serviceutil.Storage, trace.WithAttributes(
+	ctx, span := s.tracer.Start(ctx, "kv.object.Delete", trace.WithAttributes(
 		attribute.String("typeURL", typeURL),
 	))
 	defer span.End()
@@ -111,7 +124,7 @@ func (s *StorageProtoObject) Delete(ctx context.Context, typeURL, key string) er
 }
 
 func (s *StorageProtoObject) History(ctx context.Context, typeURL, key string, offset, limit uint64) (*keyvalue_v1alpha1.GetHistoryResponse, error) {
-	ctx, span := traceutil.Continue(ctx, "kv.object.History", serviceutil.Storage, trace.WithAttributes(
+	ctx, span := s.tracer.Start(ctx, "kv.object.History", trace.WithAttributes(
 		attribute.String("typeURL", typeURL),
 	))
 	defer span.End()
@@ -125,7 +138,7 @@ func (s *StorageProtoObject) History(ctx context.Context, typeURL, key string, o
 }
 
 func (s *StorageProtoObject) Watch(ctx context.Context, typeURL, prefix string) (<-chan *keyvalue_v1alpha1.WatchEvent, error) {
-	ctx, span := traceutil.Continue(ctx, "kv.object.Watch.start", serviceutil.Storage, trace.WithAttributes(
+	ctx, span := s.tracer.Start(ctx, "kv.object.Watch.start", trace.WithAttributes(
 		attribute.String("typeURL", typeURL),
 	))
 	defer span.End()

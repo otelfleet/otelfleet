@@ -27,7 +27,7 @@ func (a *mtlsAuthenticator) AuthenticateRequest(
 	req *http.Request,
 ) (Connection, error) {
 	ctx, span := traceutil.Continue(
-		ctx, serviceutil.Auth.Name(), "authenticator.AuthenticateRequest",
+		ctx, "authenticator.AuthenticateRequest", serviceutil.Authorization,
 		trace.WithAttributes(
 			attribute.String("AuthMethod", string(AuthMethodMTLS)),
 		),

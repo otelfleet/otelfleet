@@ -1,4 +1,4 @@
-import { Badge, Tooltip } from '@mantine/core';
+import { Tooltip } from '@mantine/core';
 import {
     CollectorState as CollectorStateEnum,
     ConfigSyncStatus as ConfigSyncStatusEnum,
@@ -8,54 +8,43 @@ import type {
     ComponentHealth,
     ConfigSyncStatus,
 } from '../../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
+import { StatusBadge, type StatusTone } from '../StatusBadge';
 
-export function StatusBadge({ state }: { state: CollectorState }) {
-    const enumStr = CollectorStateEnum[state].replace(/CollectorState$/i, "");
-    const trimmed = typeof enumStr === 'string' && enumStr.toLowerCase().startsWith("agentstate")
-        ? enumStr.slice("CollectorState".length)
-        : enumStr;
-    const color = {
-        0: 'gray',
-        1: 'green',
-        2: 'red'
-    }[state] ?? 'gray';
+const collectorStateTones: Record<number, StatusTone> = {
+    0: 'neutral',
+    1: 'ok',
+    2: 'error',
+};
 
-    return <Badge color={color} variant="filled" radius="sm">
-        {trimmed}
-    </Badge>
+export const collectorStateTone = (state: CollectorState): StatusTone => collectorStateTones[state] ?? 'neutral';
+
+export function CollectorStateBadge({ state }: { state: CollectorState }) {
+    return <StatusBadge tone={collectorStateTone(state)}>{CollectorStateEnum[state] ?? 'UNKNOWN'}</StatusBadge>;
 }
 
 export function HealthBadge({ health }: { health?: ComponentHealth }) {
     if (!health) {
-        return <Badge color="gray" variant="filled" radius="sm">Unknown</Badge>
+        return <StatusBadge tone="neutral">Unknown</StatusBadge>;
     }
-    const color = health.healthy ? 'green' : 'red';
-    const label = health.healthy ? 'Healthy' : 'Unhealthy';
-
-    return (
-        <Badge color={color} variant="filled" radius="sm">
-            {label}
-        </Badge>
-    );
+    return health.healthy
+        ? <StatusBadge tone="ok">Healthy</StatusBadge>
+        : <StatusBadge tone="error">Unhealthy</StatusBadge>;
 }
 
-export function ConfigSyncStatusBadge({ status, reason }: { status?: ConfigSyncStatus; reason?: string }) {
-    const statusMap: Record<number, { color: string; label: string }> = {
-        [ConfigSyncStatusEnum.UNKNOWN]: { color: 'gray', label: 'None' },
-        [ConfigSyncStatusEnum.IN_SYNC]: { color: 'green', label: 'In Sync' },
-        [ConfigSyncStatusEnum.OUT_OF_SYNC]: { color: 'yellow', label: 'Out of Sync' },
-        [ConfigSyncStatusEnum.APPLYING]: { color: 'blue', label: 'Applying' },
-        [ConfigSyncStatusEnum.ERROR]: { color: 'red', label: 'Error' },
-    };
+export const configSyncStatusDisplay: Record<number, { tone: StatusTone; label: string }> = {
+    [ConfigSyncStatusEnum.UNKNOWN]: { tone: 'neutral', label: 'None' },
+    [ConfigSyncStatusEnum.IN_SYNC]: { tone: 'ok', label: 'In Sync' },
+    [ConfigSyncStatusEnum.OUT_OF_SYNC]: { tone: 'warn', label: 'Out of Sync' },
+    [ConfigSyncStatusEnum.APPLYING]: { tone: 'info', label: 'Applying' },
+    [ConfigSyncStatusEnum.ERROR]: { tone: 'error', label: 'Error' },
+};
 
-    const { color, label } = statusMap[status ?? 0] ?? { color: 'gray', label: 'None' };
+export function ConfigSyncStatusBadge({ status, reason }: { status?: ConfigSyncStatus; reason?: string }) {
+    const { tone, label } = configSyncStatusDisplay[status ?? 0] ?? configSyncStatusDisplay[ConfigSyncStatusEnum.UNKNOWN];
 
     return (
         <Tooltip label={reason} disabled={!reason}>
-            <Badge color={color} variant="filled" radius="sm">
-                {label}
-            </Badge>
+            <StatusBadge tone={tone}>{label}</StatusBadge>
         </Tooltip>
     );
 }
-

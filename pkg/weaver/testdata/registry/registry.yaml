@@ -1,0 +1,34 @@
+groups:
+  - id: registry.foo
+    type: attribute_group
+    brief: Foo attributes.
+    attributes:
+      - id: foo.kind
+        type: string
+        stability: stable
+        brief: Kind of foo.
+        examples: ["bar"]
+      - id: foo.size
+        type:
+          members:
+            - id: one
+              value: 1
+              stability: stable
+            - id: two
+              value: 2
+              stability: stable
+        stability: stable
+        brief: Size of foo.
+        examples: [1]
+  - id: metric.foo.requests
+    type: metric
+    metric_name: foo.requests
+    brief: Foo requests.
+    instrument: counter
+    unit: "{request}"
+    stability: stable
+    attributes:
+      - ref: foo.kind
+        requirement_level: required
+      - ref: foo.size
+        requirement_level: recommended

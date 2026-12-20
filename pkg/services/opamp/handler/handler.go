@@ -30,7 +30,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 	"github.com/otelfleet/otelfleet/pkg/util/opamputil"
 	"github.com/otelfleet/otelfleet/pkg/util/protoutil"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -93,6 +92,7 @@ func NewCollectorHandler(
 	principal authenticator.Connection,
 	credentials creds.Store,
 	agentCa []byte,
+	tracer trace.Tracer,
 ) *CollectorHandler {
 	return &CollectorHandler{
 		ctx:                  ctx,
@@ -109,7 +109,7 @@ func NewCollectorHandler(
 		principal:            principal,
 		agentCA:              agentCa,
 		credentials:          credentials,
-		tracer:               otel.Tracer("OpAmp"),
+		tracer:               tracer,
 	}
 }
 
@@ -225,7 +225,8 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 	logger := logutil.FromContext(ctx)
 	resp := &protobufs.ConnectionSettingsOffers{}
 	scheme := "http"
-	var certificate *protobufs.TLSCertificate
+	var tlsCertificate *protobufs.TLSCertificate
+	var connSettings *protobufs.TLSConnectionSettings
 	if s.credentials != nil {
 		scheme = "https"
 		credential, err := s.credentials.Get(ctx, *s.instanceUID)
@@ -235,7 +236,12 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 		if err != nil {
 			return nil, err
 		}
-		certificate = credential.TLSCertificate(s.agentCA)
+		tlsCertificate = credential.TLSCertificate(s.agentCA)
+		connSettings = &protobufs.TLSConnectionSettings{
+			CaPemContents:            string(s.credentials.ServerCA()),
+			IncludeSystemCaCertsPool: false,
+			MinVersion:               "1.2",
+		}
 	}
 
 	if message.Capabilities&uint64(protobufs.AgentCapabilities_AgentCapabilities_ReportsOwnLogs) != 0 {
@@ -247,7 +253,8 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 		logger.With("supplied-addr", logsAddr.String()).Debug("agent supports reporting own logs")
 		resp.OwnLogs = &protobufs.TelemetryConnectionSettings{
 			DestinationEndpoint: logsAddr.String(),
-			Certificate:         certificate,
+			Certificate:         tlsCertificate,
+			Tls:                 connSettings,
 		}
 	}
 	if message.Capabilities&uint64(protobufs.AgentCapabilities_AgentCapabilities_ReportsOwnMetrics) != 0 {
@@ -259,7 +266,8 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 		logger.With("supplied-addr", metricsAddr.String()).Debug("agent supports reporting own metrics")
 		resp.OwnMetrics = &protobufs.TelemetryConnectionSettings{
 			DestinationEndpoint: metricsAddr.String(),
-			Certificate:         certificate,
+			Certificate:         tlsCertificate,
+			Tls:                 connSettings,
 		}
 	}
 	if message.Capabilities&uint64(protobufs.AgentCapabilities_AgentCapabilities_ReportsOwnTraces) != 0 {
@@ -271,7 +279,8 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 		logger.With("supplied-addr", traceAddr.String()).Debug("agent supports reporting own tracess")
 		resp.OwnTraces = &protobufs.TelemetryConnectionSettings{
 			DestinationEndpoint: traceAddr.String(),
-			Certificate:         certificate,
+			Certificate:         tlsCertificate,
+			Tls:                 connSettings,
 		}
 	}
 
@@ -386,7 +395,7 @@ func (s *CollectorHandler) OnReadMessageError(conn types.Connection, mt int, msg
 
 // OnMessageResponseError is called when an error occurs while sending the response message from the OnMessage loop.
 func (s *CollectorHandler) OnMessageResponseError(conn types.Connection, message *protobufs.ServerToAgent, err error) {
-	_, span := s.tracer.Start(context.TODO(), "OpAmp.OnReadMessageError")
+	_, span := s.tracer.Start(context.TODO(), "OpAmp.OnMessageResponseError")
 	defer span.End()
 	s.logger.
 		With("remote-addr", conn.Connection().RemoteAddr().String()).

@@ -4,26 +4,34 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
+	"os"
 	stdpath "path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/otelfleet/otelfleet/pkg/logutil"
+	"gopkg.in/yaml.v3"
 )
 
 type Config struct {
-	LogConfig         *LogConfig     `yaml:"log,omitempty"`
-	Services          []string       `yaml:"services"`
-	HttpListenAddr    string         `yaml:"http_listen_addr"`
-	HttpListenNetwork string         `yaml:"http_listen_network"`
-	GRPCListenAddr    string         `yaml:"grpc_listen_addr"`
-	Certificates      *CertConfig    `yaml:"certs,omitempty"`
-	StorageConfig     *StorageConfig `yaml:"storage,omitempty"`
-	UI                *UIConfig      `yaml:"ui,omitempty"`
-	OTLP              *OTLPConfig    `yaml:"otlp,omitempty"`
-	LSP               *LSPConfig     `yaml:"lsp,omitempty"`
+	LogConfig      *LogConfig `yaml:"log,omitempty"`
+	Services       []string   `yaml:"services"`
+	HttpListenAddr string     `yaml:"http_listen_addr"`
+	// Public endpoint for API entrypoints. Collectors, UI and oauth flows go through this address.
+	GatewayAdvertiseAddr string            `yaml:"gateway_advertise_addr"`
+	HttpListenNetwork    string            `yaml:"http_listen_network"`
+	GRPCListenAddr       string            `yaml:"grpc_listen_addr"`
+	Certificates         *CertConfig       `yaml:"certs,omitempty"`
+	StorageConfig        *StorageConfig    `yaml:"storage,omitempty"`
+	UI                   *UIConfig         `yaml:"ui,omitempty"`
+	OTLP                 *OTLPConfig       `yaml:"otlp,omitempty"`
+	LSP                  *LSPConfig        `yaml:"lsp,omitempty"`
+	Oauth                *OauthConfig      `yaml:"oauth,omitempty"`
+	Validation           *ValidationConfig `yaml:"validation,omitempty"`
 }
 
 // Sanitize sets sane required defaults if none are present
@@ -44,6 +52,9 @@ func (c *Config) Sanitize() {
 	if c.GRPCListenAddr == "" {
 		c.GRPCListenAddr = "0.0.0.0:16586"
 	}
+	if c.GatewayAdvertiseAddr == "" {
+		c.GatewayAdvertiseAddr = defaultAdvertiseAddr(c.HttpListenAddr)
+	}
 	if len(c.Services) == 0 {
 		c.Services = []string{"all"}
 	}
@@ -52,6 +63,25 @@ func (c *Config) Sanitize() {
 			File: &StorageConfigFilesystem{
 				Path: "./otelfleet.kv",
 			},
+			// FIXME: revisit whether defaults should assume plugin binaries are available.
+			Embedded: &StorageConfigEmbedded{
+				Metrics: &StorageConfigPlugin{
+					Path:      "./otelfleet.tsdb",
+					Retention: defaultMetricsRetention,
+				},
+				Logs: &StorageConfigPlugin{
+					Path:      "./otelfleet.logs",
+					Retention: defaultLogsRetention,
+				},
+				Traces: &StorageConfigPlugin{
+					Path:      "./otelfleet.traces",
+					Retention: defaultTracesRetention,
+				},
+			},
+		}
+		// FIXME: revisit whether defaults should assume plugin_weaver is available.
+		if c.Validation == nil {
+			c.Validation = &ValidationConfig{}
 		}
 	}
 	if c.UI == nil {
@@ -66,7 +96,40 @@ func (c *Config) Sanitize() {
 
 	c.UI.Sanitize()
 	c.LSP.Sanitize()
-	c.OTLP.Sanitize()
+	c.OTLP.Sanitize(c.GatewayAdvertiseAddr)
+	if c.Oauth != nil {
+		c.Oauth.Sanitize(c.GatewayScheme(), c.GatewayAdvertiseAddr)
+	}
+	if c.Validation != nil {
+		c.Validation.Sanitize()
+	}
+}
+
+func (c *Config) TLSEnabled() bool {
+	return c.Certificates != nil
+}
+
+func (c *Config) GatewayScheme() string {
+	if c.TLSEnabled() {
+		return "https"
+	}
+	return "http"
+}
+
+func defaultAdvertiseAddr(listenAddr string) string {
+	host, port, err := net.SplitHostPort(listenAddr)
+	if err != nil || !isUnspecifiedHost(host) {
+		return listenAddr
+	}
+	return net.JoinHostPort("localhost", port)
+}
+
+func isUnspecifiedHost(host string) bool {
+	if host == "" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsUnspecified()
 }
 
 func (c *Config) SetupLogger() *slog.Logger {
@@ -99,6 +162,16 @@ func (c *Config) Validate() error {
 	if c.Certificates != nil {
 		if err := c.Certificates.Validate(); err != nil {
 			return err
+		}
+	}
+	if c.Oauth != nil {
+		if err := c.Oauth.Validate(); err != nil {
+			return err
+		}
+	}
+	if c.Validation != nil {
+		if err := c.Validation.Validate(); err != nil {
+			return fmt.Errorf("validation: %w", err)
 		}
 	}
 	return nil
@@ -152,11 +225,13 @@ func (c *CertConfig) Validate() error {
 type ServerCertConfig struct {
 	CertFile string `yaml:"cert_file"`
 	KeyFile  string `yaml:"key_file"`
+	// CaCertFile supplies the required public server trust roots to agents.
+	CaCertFile string `yaml:"ca_cert_file"`
 }
 
 func (c *ServerCertConfig) Validate() error {
-	if c.CertFile == "" || c.KeyFile == "" {
-		return errors.New("server certificate and key are required")
+	if c.CertFile == "" || c.KeyFile == "" || c.CaCertFile == "" {
+		return errors.New("server certificate, key, and CA certificate are required")
 	}
 	return nil
 }
@@ -206,8 +281,50 @@ func (u *UIConfig) Validate() error {
 }
 
 type StorageConfig struct {
-	File   *StorageConfigFilesystem `yaml:"file,omitempty"`
-	Client *StorageConfigClient     `yaml:"client,omitempty"`
+	File     *StorageConfigFilesystem `yaml:"file,omitempty"`
+	Client   *StorageConfigClient     `yaml:"client,omitempty"`
+	Embedded *StorageConfigEmbedded   `yaml:"embedded,omitempty"`
+}
+
+func (s *StorageConfig) UnmarshalYAML(node *yaml.Node) error {
+	if hasMappingKey(node, "tsdb") {
+		return errors.New("storage.tsdb is no longer supported, use storage.embedded.metrics")
+	}
+	type plain StorageConfig
+	return node.Decode((*plain)(s))
+}
+
+func hasMappingKey(node *yaml.Node, key string) bool {
+	if node.Kind != yaml.MappingNode {
+		return false
+	}
+	for i := 0; i < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *StorageConfig) EmbeddedMetrics() *StorageConfigPlugin {
+	if s.Embedded == nil {
+		return nil
+	}
+	return s.Embedded.Metrics
+}
+
+func (s *StorageConfig) EmbeddedLogs() *StorageConfigPlugin {
+	if s.Embedded == nil {
+		return nil
+	}
+	return s.Embedded.Logs
+}
+
+func (s *StorageConfig) EmbeddedTraces() *StorageConfigPlugin {
+	if s.Embedded == nil {
+		return nil
+	}
+	return s.Embedded.Traces
 }
 
 func (s *StorageConfig) Validate() error {
@@ -227,6 +344,14 @@ func (s *StorageConfig) Validate() error {
 			return err
 		}
 	}
+	if s.Embedded != nil {
+		if s.File == nil {
+			return errors.New("storage embedded requires file storage")
+		}
+		if err := s.Embedded.Validate(); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -239,6 +364,126 @@ func (s *StorageConfigFilesystem) Validate() error {
 		return errors.New("storage file path must be set")
 	}
 	return nil
+}
+
+// StorageConfigEmbedded runs storage plugins as processes of otelfleet.
+// Quick start only, not for production.
+type StorageConfigEmbedded struct {
+	Metrics *StorageConfigPlugin `yaml:"metrics,omitempty"`
+	Logs    *StorageConfigPlugin `yaml:"logs,omitempty"`
+	Traces  *StorageConfigPlugin `yaml:"traces,omitempty"`
+}
+
+func (s *StorageConfigEmbedded) Validate() error {
+	if s.Metrics != nil {
+		if err := s.Metrics.validate("metrics"); err != nil {
+			return fmt.Errorf("storage embedded metrics: %w", err)
+		}
+	}
+	if s.Logs != nil {
+		if err := s.Logs.validate("logs"); err != nil {
+			return fmt.Errorf("storage embedded logs: %w", err)
+		}
+	}
+	if s.Traces != nil {
+		if err := s.Traces.validate("traces"); err != nil {
+			return fmt.Errorf("storage embedded traces: %w", err)
+		}
+	}
+	return nil
+}
+
+const (
+	defaultMetricsRetention = 30 * 24 * time.Hour
+	defaultLogsRetention    = 7 * 24 * time.Hour
+	defaultTracesRetention  = 7 * 24 * time.Hour
+	minPluginRetention      = 24 * time.Hour
+)
+
+type StorageConfigPlugin struct {
+	Path      string        `yaml:"path"`
+	Retention time.Duration `yaml:"retention"`
+	Plugin    string        `yaml:"plugin,omitempty"`
+}
+
+// validate resolves an empty Plugin to <cwd>/plugins/plugin_<kind>
+// and stores it back, so a later chdir does not change it.
+func (s *StorageConfigPlugin) validate(kind string) error {
+	if s.Path == "" {
+		return errors.New("path must be set")
+	}
+	if s.Retention < minPluginRetention {
+		return fmt.Errorf("retention must be at least %s, got %s", minPluginRetention, s.Retention)
+	}
+	if err := s.resolvePlugin(kind); err != nil {
+		return err
+	}
+	return checkExecutable(s.Plugin)
+}
+
+func (s *StorageConfigPlugin) resolvePlugin(kind string) error {
+	if s.Plugin != "" {
+		return nil
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("resolve plugin: %w", err)
+	}
+	s.Plugin = filepath.Join(cwd, "plugins", "plugin_"+kind)
+	return nil
+}
+
+func checkExecutable(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("plugin: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		return fmt.Errorf("plugin %s is not an executable file", path)
+	}
+	return nil
+}
+
+const minSampleInterval = 10 * time.Second
+
+type ValidationConfig struct {
+	SampleInterval time.Duration `yaml:"sample_interval"`
+	AbsentAfter    time.Duration `yaml:"absent_after"`
+	CacheDir       string        `yaml:"cache_dir"`
+
+	plugin string
+}
+
+func (v *ValidationConfig) Sanitize() {
+	if v.SampleInterval == 0 {
+		v.SampleInterval = time.Minute
+	}
+	if v.AbsentAfter == 0 {
+		v.AbsentAfter = 10 * time.Minute
+	}
+	if v.CacheDir == "" {
+		v.CacheDir = "./otelfleet.weaver"
+	}
+}
+
+// Validate resolves the plugin to <cwd>/plugins/plugin_weaver.
+func (v *ValidationConfig) Validate() error {
+	if v.SampleInterval < minSampleInterval {
+		return fmt.Errorf("sample_interval must be at least %s, got %s", minSampleInterval, v.SampleInterval)
+	}
+	if v.AbsentAfter < 2*v.SampleInterval {
+		return fmt.Errorf("absent_after must be at least 2 × sample_interval (%s), got %s", 2*v.SampleInterval, v.AbsentAfter)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("resolve plugin: %w", err)
+	}
+	v.plugin = filepath.Join(cwd, "plugins", "plugin_weaver")
+	return checkExecutable(v.plugin)
+}
+
+func (v *ValidationConfig) Plugin() string {
+	return v.plugin
 }
 
 type StorageConfigClient struct {
@@ -262,12 +507,12 @@ type OTLPConfig struct {
 	TraceAPIPath   string `yaml:"trace_api_path"`
 }
 
-func (c *OTLPConfig) Sanitize() {
+func (c *OTLPConfig) Sanitize(gatewayAdvertiseAddress string) {
 	if c.ListenAddr == "" {
 		c.ListenAddr = "127.0.0.1:10200"
 	}
 	if c.AdvertiseAddr == "" {
-		c.AdvertiseAddr = "otelfeet.io"
+		c.AdvertiseAddr = gatewayAdvertiseAddress
 	}
 	if c.BasePath == "" {
 		c.BasePath = "/otlp"
@@ -279,7 +524,7 @@ func (c *OTLPConfig) Sanitize() {
 		c.LogsAPIPath = "/v1/logs"
 	}
 	if c.TraceAPIPath == "" {
-		c.TraceAPIPath = "/v1/trace"
+		c.TraceAPIPath = "/v1/traces"
 	}
 }
 
@@ -352,4 +597,67 @@ func (c *LSPConfig) Sanitize() {
 	if c.DefaultDistributionVersion == "" {
 		c.DefaultDistributionVersion = "0.157.0"
 	}
+}
+
+// Options contains the fields required for an OAuth 2.0 (inc. OIDC) auth flow.
+//
+// https://tools.ietf.org/html/rfc6749
+// https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest
+type OauthConfig struct {
+	ProviderName string `yaml:"provider_name"`
+
+	// ProviderURL is the endpoint to look for .well-known/openid-configuration
+	// OAuth2 related endpoints and will be autoconfigured based off this URL
+	ProviderURL string `yaml:"provider_url"`
+
+	// ClientID is the application's ID.
+	ClientID string `yaml:"client_id"`
+	// ClientSecret is the application's secret.
+	ClientSecret string `yaml:"client_secret"`
+
+	// RedirectURL is the URL to redirect users going through
+	// the OAuth flow, after the resource owner's URLs.
+	RedirectURL string
+
+	// Scope specifies optional requested permissions.
+	Scopes []string `yaml:"scopes,omitempty"`
+
+	// RequestParams specifies additional key value pairs query params to add
+	// to the request flow signin url.
+	RequestParams map[string]string `yaml:"request_params,omitempty"`
+
+	// When set validates the audience in access tokens.
+	AccessTokenAllowedAudiences *[]string `yaml:"access_token_allowed_audiences"`
+
+	// When set to true, any existing ID token will always be overwritten
+	// (replaced or cleared) after a successful session refresh.
+	OverwriteIDTokenOnRefresh bool `yaml:"overwrite_id_token_on_refresh"`
+}
+
+func (c *OauthConfig) Sanitize(scheme, gatewayAddr string) {
+	// FIXME: hack. Fix when redesigning a better config system.
+	c.RedirectURL = (&url.URL{Scheme: scheme, Host: gatewayAddr, Path: "/auth/callback"}).String()
+}
+
+func (c *OauthConfig) Validate() error {
+	if c.ClientID == "" {
+		return errors.New("client_id is required")
+	}
+	if c.ClientSecret == "" {
+		return errors.New("client_secret is required")
+	}
+	if c.ProviderURL == "" {
+		return errors.New("provider_url is required")
+	}
+	if c.ProviderName == "" {
+		return errors.New("provider_name is required")
+	}
+	if c.RedirectURL == "" {
+		return errors.New("redirect_url not set")
+	} else {
+		if _, err := url.Parse(c.RedirectURL); err != nil {
+			return fmt.Errorf("invalid redirect_url : %w", err)
+		}
+	}
+	return nil
 }

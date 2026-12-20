@@ -46,6 +46,7 @@ func (s *Server) stop(error) error {
 }
 
 func (s *Server) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
+	reg = reg.WithAuth(otelfleet_svc.AuthPolicy{})
 	v1alpha1connect.RegisterResourceServiceHandler(reg.Router(), s, reg.ConnectOptions()...)
 }
 

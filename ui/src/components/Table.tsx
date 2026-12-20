@@ -36,7 +36,7 @@ const stickyHeaderCell: React.CSSProperties = {
   position: 'sticky',
   top: 0,
   zIndex: 1,
-  background: 'var(--mantine-color-body)',
+  background: 'var(--fleet-base)',
 };
 
 // Aligns the selection checkboxes with the header menu button, which sits at

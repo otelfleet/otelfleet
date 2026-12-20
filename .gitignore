@@ -34,9 +34,17 @@ go.work.sum
 # Bin
 
 bin/
+/plugins/
+/cmd/plugin/weaver/dist/weaver
+/cmd/plugin/weaver/dist/.version
+/cmd/plugin/weaver/dist/.download/
 *.log
 
 otelfleet.kv
+otelfleet.tsdb
+otelfleet.logs
+otelfleet.traces
+otelfleet.weaver
 .issues
 .plans
 
@@ -44,3 +52,4 @@ otelfleet.kv
 
 /pkg/services/ui/dist/*
 !/pkg/services/ui/dist/.gitkeep
+dev/

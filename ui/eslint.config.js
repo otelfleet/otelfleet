@@ -20,4 +20,15 @@ export default defineConfig([globalIgnores(['dist']), {
     ecmaVersion: 2020,
     globals: globals.browser,
   },
+  rules: {
+    'no-restricted-imports': ['error', {
+      paths: [{
+        name: '@monaco-editor/react',
+        message: "Import from 'src/monaco' instead; the default loader fetches Monaco from a CDN.",
+      }],
+    }],
+  },
+}, {
+  files: ['src/monaco/index.ts'],
+  rules: { 'no-restricted-imports': 'off' },
 }, ...storybook.configs["flat/recommended"]])

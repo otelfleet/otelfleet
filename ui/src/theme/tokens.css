@@ -1,0 +1,71 @@
+:root {
+  --fleet-font-sans: "Inter Variable", "Inter", system-ui, sans-serif;
+  --fleet-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --fleet-accent: #ff5e1f;
+  --fleet-gutter: max(2rem, 4vw);
+  --fleet-header-height: 56px;
+  --fleet-sidebar-width: 280px;
+}
+
+:root,
+[data-mantine-color-scheme='light'] {
+  color-scheme: light;
+
+  --fleet-canvas: oklch(95.5% 0.008 265);
+  --fleet-base: oklch(99% 0.003 265);
+  --fleet-control: #fff;
+  --fleet-tint: oklch(93% 0.01 265);
+  --fleet-well: oklch(97.5% 0.006 265);
+  --fleet-line: oklch(85.5% 0.014 265);
+  --fleet-text: oklch(21% 0.006 285.9);
+  --fleet-text-strong: oklch(14.5% 0 0);
+  --fleet-text-subtle: oklch(55.6% 0 0);
+
+  --status-neutral: oklch(55.6% 0 0);
+  --status-ok: oklch(52.7% 0.154 150.1);
+  --status-warn: oklch(55.5% 0.163 49);
+  --status-info: oklch(48.8% 0.243 264.4);
+  --status-error: oklch(50.5% 0.213 27.5);
+
+  --fleet-overlay-shadow: 0 8px 24px oklch(0% 0 0 / 0.08), 0 1px 2px oklch(0% 0 0 / 0.06);
+}
+
+[data-mantine-color-scheme='dark'] {
+  color-scheme: dark;
+
+  --fleet-canvas: oklch(19.2% 0 0);
+  --fleet-base: oklch(17% 0 0);
+  --fleet-control: oklch(20.5% 0 0);
+  --fleet-tint: oklch(26.9% 0 0);
+  --fleet-well: oklch(15.5% 0 0);
+  --fleet-line: oklch(32% 0 0);
+  --fleet-text: oklch(97% 0 0);
+  --fleet-text-strong: oklch(98.5% 0 0);
+  --fleet-text-subtle: oklch(70.8% 0 0);
+
+  --status-neutral: oklch(70.8% 0 0);
+  --status-ok: oklch(79.2% 0.209 151.7);
+  --status-warn: oklch(82.8% 0.189 84.4);
+  --status-info: oklch(70.7% 0.165 254.6);
+  --status-error: oklch(70.4% 0.191 22.2);
+
+  --fleet-overlay-shadow: 0 8px 24px oklch(0% 0 0 / 0.5);
+}
+
+:root {
+  --elevation-base-bg: var(--fleet-canvas);
+  --elevation-surface-bg: var(--fleet-base);
+  --elevation-raised-bg: var(--fleet-base);
+  --elevation-overlay-bg: var(--fleet-base);
+}
+
+@media (max-width: 48em) {
+  :root {
+    --fleet-gutter: 16px;
+  }
+}
+
+body {
+  background: var(--fleet-canvas);
+  color: var(--fleet-text);
+}

@@ -1,22 +1,44 @@
 import { useMemo } from "react";
 import { type DescService } from "@bufbuild/protobuf";
 import { createConnectTransport } from "@connectrpc/connect-web";
-import { createClient, type Client } from "@connectrpc/connect";
+import { Code, ConnectError, createClient, type Client } from "@connectrpc/connect";
 
 import { generatedRegistry } from "../registry";
 
-const baseUrl = import.meta.env.VITE_API_BASE_URL || window.location.origin;
+import { apiBaseUrl, login } from "./auth";
 
 // This transport is going to be used throughout the app
 const transport = createConnectTransport({
-  baseUrl,
+  baseUrl: apiBaseUrl,
+  fetch: (input, init) => fetch(input, { ...init, credentials: "include" }),
+  interceptors: [(next) => async (request) => {
+    try {
+      const response = await next(request);
+      if (!response.stream) return response;
+      const messages = response.message;
+      return {
+        ...response,
+        message: (async function* () {
+          try {
+            yield* messages;
+          } catch (error) {
+            if (ConnectError.from(error).code === Code.Unauthenticated) login();
+            throw error;
+          }
+        })(),
+      };
+    } catch (error) {
+      if (ConnectError.from(error).code === Code.Unauthenticated) login();
+      throw error;
+    }
+  }],
   jsonOptions: { registry: generatedRegistry },
 });
 
-/**
-* Get a promise client for the given service.
-*/
+export function serviceClient<T extends DescService>(service: T): Client<T> {
+  return createClient(service, transport);
+}
+
 export function useClient<T extends DescService>(service: T): Client<T> {
-  // We memoize the client, so that we only create one instance per service.
-  return useMemo(() => createClient(service, transport), [service]);
+  return useMemo(() => serviceClient(service), [service]);
 }

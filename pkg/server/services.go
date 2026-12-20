@@ -9,10 +9,13 @@ import (
 	"github.com/grafana/dskit/middleware"
 	"github.com/grafana/dskit/modules"
 	"github.com/grafana/dskit/services"
+	authv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
 	eventv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
+	"github.com/otelfleet/otelfleet/pkg/auth/oidc"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
+	"github.com/otelfleet/otelfleet/pkg/plugin"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/services/authorization"
 	deployment_svc "github.com/otelfleet/otelfleet/pkg/services/deployment"
@@ -20,11 +23,15 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/services/lsp"
 	"github.com/otelfleet/otelfleet/pkg/services/opamp"
 	"github.com/otelfleet/otelfleet/pkg/services/otlp"
+	pluginsvc "github.com/otelfleet/otelfleet/pkg/services/plugin"
 	"github.com/otelfleet/otelfleet/pkg/services/resource"
 	storagesvc "github.com/otelfleet/otelfleet/pkg/services/storage"
 	"github.com/otelfleet/otelfleet/pkg/services/ui"
+	"github.com/otelfleet/otelfleet/pkg/services/validation"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	su "github.com/otelfleet/otelfleet/pkg/util/serviceutil"
+	"github.com/otelfleet/otelfleet/pkg/weaver"
+	"github.com/otelfleet/otelfleet/pkg/weaver/registry"
 	"github.com/rs/cors"
 	"github.com/samber/lo"
 	"golang.org/x/net/http2"
@@ -73,6 +80,7 @@ func (o *OtelFleet) setupModuleManager() error {
 	mm := modules.NewManager(o.serverConf.Log)
 	mm.RegisterModule(su.All.Str(), nil)
 	mm.RegisterModule(su.Gateway.Str(), nil)
+	mm.RegisterModule(su.Authorization.Str(), nil)
 	o.mm = mm
 
 	o.RegisterModuleInvisible(su.Storage, func() (services.Service, error) {
@@ -83,6 +91,7 @@ func (o *OtelFleet) setupModuleManager() error {
 		storeSvc, err := storagesvc.NewStorageService(
 			o.logger.With("service", su.Storage.Str()),
 			o.cfg.StorageConfig,
+			o.tracers.Provider(su.Storage),
 			clientOpts...,
 		)
 		if err != nil {
@@ -95,11 +104,26 @@ func (o *OtelFleet) setupModuleManager() error {
 		return storeSvc, nil
 	})
 
-	o.RegisterModule(su.Auth, func() (services.Service, error) {
+	o.RegisterModule(su.Authenticate, func() (services.Service, error) {
+		var p *oidc.Provider
+		var err error
+		if o.cfg.Oauth != nil {
+			p, err = oidc.NewProvider(context.TODO(), o.cfg.Oauth, object.NewKeyValueAdapter[*authv1alpha1.User](o.store.Schema()))
+		}
+		if err != nil {
+			return nil, err
+		}
+		authSvc := authorization.NewAuthService(p)
+		o.browserAuthenticator = authSvc
+		return authSvc, nil
+	})
+
+	o.RegisterModule(su.ApiToken, func() (services.Service, error) {
 		bootstrapSvc := authorization.NewBootstrapServer(
 			nil, // TODO: privateKey for secure bootstrap
 			o.tokenStore,
 		)
+
 		// TODO : auth should be part of the auth service, currently it's in memory / hacky
 		o.autenticator = authenticator.NewNoop()
 		return bootstrapSvc, nil
@@ -115,6 +139,7 @@ func (o *OtelFleet) setupModuleManager() error {
 			eventsink.NewEventSink(object.NewKeyValueAdapter[*eventv1alpha1.Event](o.store.Schema()), eventsink.GroupCollector),
 			o.cfg.Certificates,
 			o.autenticator,
+			o.tracers.Provider(su.OpAmp),
 		)
 		o.opampServer = srv
 		return srv, nil
@@ -135,10 +160,90 @@ func (o *OtelFleet) setupModuleManager() error {
 		return uiSvc, nil
 	})
 
+	o.RegisterModuleInvisible(su.MetricsPlugin, func() (services.Service, error) {
+		svc, err := pluginsvc.New(pluginsvc.Options{
+			Kind:           plugin.KindMetrics,
+			Config:         o.cfg.StorageConfig.EmbeddedMetrics(),
+			Logger:         o.logger.With("service", su.MetricsPlugin.Str()),
+			TracerProvider: o.tracers.Provider(su.MetricsPlugin),
+		})
+		if err != nil {
+			return nil, err
+		}
+		o.metricsPlugin = svc
+		return svc, nil
+	})
+
+	o.RegisterModuleInvisible(su.LogsPlugin, func() (services.Service, error) {
+		svc, err := pluginsvc.New(pluginsvc.Options{
+			Kind:           plugin.KindLogs,
+			Config:         o.cfg.StorageConfig.EmbeddedLogs(),
+			Logger:         o.logger.With("service", su.LogsPlugin.Str()),
+			TracerProvider: o.tracers.Provider(su.LogsPlugin),
+		})
+		if err != nil {
+			return nil, err
+		}
+		o.logsPlugin = svc
+		return svc, nil
+	})
+
+	o.RegisterModuleInvisible(su.TracesPlugin, func() (services.Service, error) {
+		svc, err := pluginsvc.New(pluginsvc.Options{
+			Kind:           plugin.KindTraces,
+			Config:         o.cfg.StorageConfig.EmbeddedTraces(),
+			Logger:         o.logger.With("service", su.TracesPlugin.Str()),
+			TracerProvider: o.tracers.Provider(su.TracesPlugin),
+		})
+		if err != nil {
+			return nil, err
+		}
+		o.tracesPlugin = svc
+		return svc, nil
+	})
+
+	o.RegisterModuleInvisible(su.Validation, func() (services.Service, error) {
+		logger := o.logger.With("service", su.Validation.Str())
+		cfg := o.cfg.Validation
+		svc, err := validation.New(validation.Options{
+			Config: cfg,
+			Logger: logger,
+			Agents: o.deployMgr,
+			OpenChecker: func(ctx context.Context, onFinding func(weaver.Finding)) (validation.Checker, error) {
+				reg, err := registry.Resolve(registry.Builtin, cfg.CacheDir)
+				if err != nil {
+					return nil, err
+				}
+				c, err := weaver.NewCLI(ctx, weaver.CLIOptions{
+					Binary:    cfg.Plugin(),
+					Registry:  reg,
+					CacheDir:  cfg.CacheDir,
+					OnFinding: onFinding,
+					Logger:    logger,
+				})
+				if err != nil {
+					return nil, err
+				}
+				return c, nil
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		o.validation = svc
+		return svc, nil
+	})
+
 	o.RegisterModule(su.OTLP, func() (services.Service, error) {
 		otlpSvc := otlp.NewServer(
 			o.cfg.OTLP,
 			o.autenticator,
+			otlp.Sinks{
+				Metrics:         o.metricsPlugin.Ingester(),
+				Logs:            o.logsPlugin.Ingester(),
+				Traces:          o.tracesPlugin.Ingester(),
+				MetricsObserver: o.validation.Observer(),
+			},
 		)
 		return otlpSvc, nil
 	})
@@ -196,18 +301,23 @@ func (o *OtelFleet) setupModuleManager() error {
 			su.Gateway, su.UI,
 		},
 		su.Gateway: {
-			su.Auth, su.OpAmp, su.DeploymentManager, su.OTLP, su.Resource, su.Events, su.LSP,
+			su.Authorization, su.OpAmp, su.DeploymentManager, su.OTLP, su.Resource, su.Events, su.LSP,
 		},
-		su.ServerService: {},
-
+		su.ServerService:     {},
+		su.Authorization:     {su.Authenticate, su.ApiToken, su.ServerService},
+		su.Authenticate:      {su.ServerService, su.Storage},
+		su.ApiToken:          {su.ServerService, su.Storage},
 		su.Storage:           {su.ServerService},
 		su.DeploymentManager: {su.ServerService, su.Storage, su.OpAmp},
-		su.OpAmp:             {su.Auth, su.ServerService, su.Storage},
-		su.Auth:              {su.ServerService, su.Storage},
+		su.OpAmp:             {su.Authorization, su.ServerService, su.Storage},
 		su.Events:            {su.ServerService, su.Storage},
 		su.Resource:          {su.ServerService, su.Storage},
-		su.UI:                {su.ServerService},
-		su.OTLP:              {su.Auth, su.ServerService},
+		su.UI:                {su.ServerService, su.Authenticate},
+		su.OTLP:              {su.Authorization, su.ServerService, su.Storage, su.MetricsPlugin, su.LogsPlugin, su.TracesPlugin, su.Validation},
+		su.Validation:        {su.ServerService, su.Storage},
+		su.MetricsPlugin:     {su.ServerService},
+		su.LogsPlugin:        {su.ServerService},
+		su.TracesPlugin:      {su.ServerService},
 		su.LSP:               {su.ServerService},
 	}
 

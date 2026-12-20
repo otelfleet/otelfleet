@@ -13,8 +13,12 @@ func (s Module) Name() string {
 		return "All"
 	case Storage:
 		return "Storage"
-	case Auth:
+	case Authorization:
 		return "Authorization"
+	case Authenticate:
+		return "Authenticate"
+	case ApiToken:
+		return "ApiToken"
 	case ServerService:
 		return "Server"
 	case OpAmp:
@@ -27,6 +31,14 @@ func (s Module) Name() string {
 		return "UI"
 	case OTLP:
 		return "OTLP"
+	case MetricsPlugin:
+		return "MetricsPlugin"
+	case LogsPlugin:
+		return "LogsPlugin"
+	case TracesPlugin:
+		return "TracesPlugin"
+	case Validation:
+		return "Validation"
 	case Resource:
 		return "DataPlane"
 	case Events:
@@ -44,9 +56,12 @@ func (s Module) TracingService() string {
 
 // The various modules that make up OtelFleet
 const (
-	All               Module = "all"
-	Storage           Module = "storage"
-	Auth              Module = "authorization"
+	All     Module = "all"
+	Storage Module = "storage"
+	// Authorization points to ApiToken / Authenticate
+	Authorization     Module = "authorization"
+	Authenticate      Module = "authenticate"
+	ApiToken          Module = "api-token"
 	ServerService     Module = "server"
 	OpAmp             Module = "opamp"
 	DeploymentManager Module = "deployment-manager"
@@ -55,7 +70,11 @@ const (
 	// UI serves the web UI.
 	UI Module = "ui"
 	// Embedded OTLP service, for connected collector reported self-telemetry
-	OTLP Module = "otlp"
+	OTLP          Module = "otlp"
+	MetricsPlugin Module = "metrics-plugin"
+	LogsPlugin    Module = "logs-plugin"
+	TracesPlugin  Module = "traces-plugin"
+	Validation    Module = "validation"
 	// Resource server is the API over the first class resources in the data layer.
 	// Probably worth renaming.
 	Resource Module = "resource"

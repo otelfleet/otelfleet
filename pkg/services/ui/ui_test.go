@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,7 +14,7 @@ import (
 func newTestService(t *testing.T, cfg *config.UIConfig, assets fstest.MapFS) *UIService {
 	t.Helper()
 	cfg.Sanitize()
-	u := &UIService{logger: slog.Default(), cfg: cfg}
+	u := &UIService{cfg: cfg}
 	h, err := u.newEmbeddedHandler(assets)
 	if err != nil {
 		t.Fatalf("newEmbeddedHandler: %v", err)
@@ -35,6 +34,22 @@ func TestServesIndexVerbatim(t *testing.T) {
 
 	if got := rr.Body.String(); got != testIndex {
 		t.Fatalf("expected index served verbatim, got: %s", got)
+	}
+}
+
+func TestSetsContentSecurityPolicy(t *testing.T) {
+	assets := fstest.MapFS{
+		"index.html":    {Data: []byte(testIndex)},
+		"assets/app.js": {Data: []byte("console.log(1)")},
+	}
+	u := newTestService(t, &config.UIConfig{}, assets)
+
+	for _, path := range []string{"/", "/agents/123", "/assets/app.js"} {
+		rr := httptest.NewRecorder()
+		u.handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		if got := rr.Header().Get("Content-Security-Policy"); got != contentSecurityPolicy {
+			t.Fatalf("%s: Content-Security-Policy = %q", path, got)
+		}
 	}
 }
 

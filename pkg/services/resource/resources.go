@@ -18,7 +18,22 @@ func (s *Server) validateTypeURL(typeURL string) error {
 	return nil
 }
 
+func validateResourceKey(key string) error {
+	if key == "" {
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("resource key is required"))
+	}
+	for _, part := range strings.Split(key, "/") {
+		if part == ".." {
+			return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("resource key must not contain '..'"))
+		}
+	}
+	return nil
+}
+
 func (s *Server) GetEntity(ctx context.Context, req *connect.Request[v1alpha1.GetEntityRequest]) (*connect.Response[v1alpha1.GetEntityResponse], error) {
+	if err := validateResourceKey(req.Msg.GetKey()); err != nil {
+		return nil, err
+	}
 	if err := s.validateTypeURL(req.Msg.GetTypeUrl()); err != nil {
 		return nil, err
 	}
@@ -37,6 +52,9 @@ func (s *Server) GetEntity(ctx context.Context, req *connect.Request[v1alpha1.Ge
 	}), nil
 }
 func (s *Server) PutEntity(ctx context.Context, req *connect.Request[v1alpha1.PutEntityRequest]) (*connect.Response[v1alpha1.PutEntityResponse], error) {
+	if err := validateResourceKey(req.Msg.GetEntity().GetKey()); err != nil {
+		return nil, err
+	}
 	if err := s.validateTypeURL(req.Msg.GetEntity().GetTypeUrl()); err != nil {
 		return nil, err
 	}
@@ -52,6 +70,9 @@ func (s *Server) PutEntity(ctx context.Context, req *connect.Request[v1alpha1.Pu
 }
 
 func (s *Server) DeleteEntity(ctx context.Context, req *connect.Request[v1alpha1.DeleteEntityRequest]) (*connect.Response[v1alpha1.DeleteEntityResponse], error) {
+	if err := validateResourceKey(req.Msg.GetKey()); err != nil {
+		return nil, err
+	}
 	if err := s.validateTypeURL(req.Msg.GetTypeUrl()); err != nil {
 		return nil, err
 	}
@@ -94,6 +115,9 @@ func (s *Server) WatchEntity(_ context.Context, req *connect.Request[v1alpha1.Wa
 	return connect.NewError(connect.CodeUnimplemented, fmt.Errorf("unimplemented"))
 }
 func (s *Server) HistoryEntity(ctx context.Context, req *connect.Request[v1alpha1.HistoryEntityRequest]) (*connect.Response[v1alpha1.HistoryEntityResponse], error) {
+	if err := validateResourceKey(req.Msg.GetKey()); err != nil {
+		return nil, err
+	}
 	if err := s.validateTypeURL(req.Msg.GetTypeUrl()); err != nil {
 		return nil, err
 	}

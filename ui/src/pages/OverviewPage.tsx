@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Group, Paper, Select, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { Group, Paper, Select, SimpleGrid, Stack, Text } from '@mantine/core';
 import { CollectorService, CollectorState } from '../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import { EventService, EventSeverity } from '../gen/api/pkg/api/event/v1alpha1/event_pb';
 import type { Event } from '../gen/api/pkg/api/event/v1alpha1/event_pb';
 import { useClient } from '../api';
 import { notifyGRPCError } from '../api/notifications';
 import { Table } from '../components/Table';
+import { PageHeader } from '../components/page/PageHeader';
 import { buildEventColumns } from '../components/events/eventColumns';
 import { useEventWatch } from '../hooks/useEventWatch';
 
@@ -92,9 +93,7 @@ export const OverviewPage = () => {
 
     return (
         <Stack gap="lg" style={{ flex: 1, minHeight: 0 }}>
-            <Group justify="space-between" align="baseline">
-                <Title order={2}>Overview</Title>
-            </Group>
+            <PageHeader title="Overview" />
 
             <SimpleGrid cols={{ base: 1, sm: 3 }}>
                 <StatCard label="Collectors configured" value={collectorCount} />

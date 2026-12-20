@@ -1,0 +1,18 @@
+.action[data-selected] {
+  background: var(--fleet-tint);
+  color: var(--fleet-text-strong);
+}
+
+.actionDescription,
+.actionSection {
+  color: var(--fleet-text-subtle);
+}
+
+.search.search,
+.search.search:focus,
+.search.search:focus-within {
+  box-shadow: none;
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 1px solid var(--fleet-line);
+}

@@ -1,4 +1,4 @@
-import { Badge, Text, Code, Stack, Anchor } from '@mantine/core';
+import { Text, Code, Stack, Anchor } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { Event, EventRef } from '../../gen/api/pkg/api/event/v1alpha1/event_pb';
@@ -6,16 +6,17 @@ import { EventSeverity } from '../../gen/api/pkg/api/event/v1alpha1/event_pb';
 import { CollectorDescriptionSchema } from '../../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import { getEntityTypeByUrl } from '../../resources/entityTypes';
 import type { ColumnConfig } from '../Table';
+import { StatusBadge, type StatusTone } from '../StatusBadge';
 
-const severityDisplay: Record<EventSeverity, { label: string; color: string }> = {
-    [EventSeverity.INFO]: { label: 'Info', color: 'blue' },
-    [EventSeverity.WARN]: { label: 'Warn', color: 'yellow' },
-    [EventSeverity.ERROR]: { label: 'Error', color: 'red' },
+const severityDisplay: Record<EventSeverity, { label: string; tone: StatusTone }> = {
+    [EventSeverity.INFO]: { label: 'Info', tone: 'info' },
+    [EventSeverity.WARN]: { label: 'Warn', tone: 'warn' },
+    [EventSeverity.ERROR]: { label: 'Error', tone: 'error' },
 };
 
 export const SeverityBadge = ({ severity }: { severity: EventSeverity }) => {
-    const display = severityDisplay[severity] ?? { label: 'Unknown', color: 'gray' };
-    return <Badge color={display.color} variant="light">{display.label}</Badge>;
+    const display = severityDisplay[severity] ?? { label: 'Unknown', tone: 'neutral' };
+    return <StatusBadge tone={display.tone}>{display.label}</StatusBadge>;
 };
 
 const formatReportedAt = (event: Event) =>

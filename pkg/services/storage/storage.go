@@ -17,6 +17,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
 	otelgrpc "github.com/otelfleet/otelfleet/pkg/storage/object/driver/grpc"
 	"github.com/otelfleet/otelfleet/pkg/storage/transport"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type StorageService struct {
@@ -38,6 +39,7 @@ var _ otelfleet_svc.HTTPService = (*StorageService)(nil)
 func NewStorageService(
 	logger *slog.Logger,
 	cfg *config.StorageConfig,
+	tracerProvider trace.TracerProvider,
 	clientOpts ...connect.ClientOption,
 ) (*StorageService, error) {
 	s := &StorageService{
@@ -57,8 +59,8 @@ func NewStorageService(
 		s.pebbleDB = kvDb
 		broker := otelpebble.NewKVBroker(kvDb)
 		kv := broker.KeyValue("")
-		protoSchema := basekv.NewTypeURLStore(kv)
-		protoStore = basekv.NewTypeURLStore(kv)
+		protoSchema := basekv.NewTypeURLStore(kv, basekv.WithTracerProvider(tracerProvider))
+		protoStore = protoSchema
 		s.KeyValueServiceHandler = transport.NewKVServer(protoSchema)
 	}
 	if cfg.Client != nil {
@@ -89,7 +91,6 @@ func (s *StorageService) running(ctx context.Context) error {
 
 func (s *StorageService) stopping(_ error) error {
 	if s.cfg.File != nil && s.pebbleDB != nil {
-		// TODO ? handle failure case
 		return s.pebbleDB.Close()
 	}
 	return nil
@@ -100,5 +101,6 @@ func (s *StorageService) Schema() object.TypeURLStore {
 }
 
 func (s *StorageService) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
+	reg = reg.WithAuth(otelfleet_svc.AuthPolicy{})
 	v1alpha1connect.RegisterKeyValueServiceHandler(reg.Router(), s, reg.ConnectOptions()...)
 }

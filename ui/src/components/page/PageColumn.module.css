@@ -1,0 +1,60 @@
+.area {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+  padding-inline: var(--fleet-gutter);
+}
+
+.column {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1440px;
+  min-height: 0;
+  margin-inline: auto;
+}
+
+.pattern {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.6;
+  background-color: var(--fleet-line);
+  mask-image:
+    var(--pattern),
+    linear-gradient(
+      to right,
+      black,
+      rgb(0 0 0 / 0.63) 12%,
+      rgb(0 0 0 / 0.33) 24%,
+      rgb(0 0 0 / 0.11) 36%,
+      transparent 48%,
+      transparent 52%,
+      rgb(0 0 0 / 0.11) 64%,
+      rgb(0 0 0 / 0.33) 76%,
+      rgb(0 0 0 / 0.63) 88%,
+      black
+    );
+  mask-size: var(--pattern-size), 100% 100%;
+  mask-repeat: repeat, no-repeat;
+  mask-composite: intersect;
+}
+
+.content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-block: 24px 32px;
+}
+
+@media (max-width: 48em) {
+  .pattern {
+    display: none;
+  }
+}

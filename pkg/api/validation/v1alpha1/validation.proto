@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package validation.v1alpha1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/otelfleet/otelfleet/pkg/api/validation/v1alpha1";
+
+// Prototype: fields may change.
+service ValidationService {
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+  rpc ListFindings(ListFindingsRequest) returns (ListFindingsResponse);
+}
+
+enum CheckerState {
+  CHECKER_STATE_UNSPECIFIED = 0;
+  CHECKER_STATE_STARTING = 1;
+  CHECKER_STATE_RUNNING = 2;
+}
+
+message GetStatusRequest {}
+
+message GetStatusResponse {
+  ValidationStatus status = 1;
+}
+
+message ValidationStatus {
+  CheckerState state = 1;
+  string weaver_version = 2;
+  string registry = 3;
+  google.protobuf.Timestamp last_checked = 4;
+  uint64 observe_dropped = 5;
+  uint64 check_skipped = 6;
+  uint64 check_failed = 7;
+  string last_error = 8;
+  // Findings whose resource has neither service.name nor service.instance.id.
+  uint64 findings_unattributed = 9;
+}
+
+message ListFindingsRequest {
+  repeated string levels = 1;
+  string service_instance_id = 2;
+  string signal_name = 3;
+  bool include_resolved = 4;
+}
+
+message Finding {
+  string service_name = 1;
+  string service_instance_id = 2;
+  string agent_id = 3;
+  string signal_type = 4;
+  string signal_name = 5;
+  string id = 6;
+  string sample_type = 7;
+  string level = 8;
+  string message = 9;
+  map<string, string> context = 10;
+  uint64 count = 11;
+  google.protobuf.Timestamp first_seen = 12;
+  google.protobuf.Timestamp last_seen = 13;
+  bool resolved = 14;
+  // weaver or otelfleet
+  string origin = 15;
+}
+
+message ListFindingsResponse {
+  repeated Finding findings = 1;
+}

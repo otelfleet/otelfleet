@@ -13,6 +13,7 @@ import (
 type AuthMethod string
 
 const (
+	AuthMethodSession  AuthMethod = "session"
 	AuthMethodNone     AuthMethod = "none"
 	AuthMethodAPIToken AuthMethod = "api-token"
 	AuthMethodMTLS     AuthMethod = "mtls"
@@ -21,6 +22,7 @@ const (
 type Connection struct {
 	PrincipalID string
 	Method      AuthMethod
+	Scopes      []string
 }
 
 type Authenticator interface {
@@ -34,9 +36,26 @@ func NewNoop() Authenticator {
 }
 
 func (n *noopAuthenticator) AuthenticateRequest(ctx context.Context, r *http.Request) (Connection, error) {
-	ctx, span := traceutil.Continue(ctx, serviceutil.Auth.Name(), "authenticator.AuthenticateRequest", trace.WithAttributes(
+	ctx, span := traceutil.Continue(ctx, "authenticator.AuthenticateRequest", serviceutil.Authorization, trace.WithAttributes(
 		attribute.String("AuthMethod", string(AuthMethodNone)),
 	))
 	defer span.End()
 	return Connection{Method: AuthMethodNone}, nil
+}
+
+type Func func(context.Context, *http.Request) (Connection, error)
+
+func (f Func) AuthenticateRequest(ctx context.Context, r *http.Request) (Connection, error) {
+	return f(ctx, r)
+}
+
+type connectionKey struct{}
+
+func WithConnection(ctx context.Context, connection Connection) context.Context {
+	return context.WithValue(ctx, connectionKey{}, connection)
+}
+
+func FromContext(ctx context.Context) (Connection, bool) {
+	connection, ok := ctx.Value(connectionKey{}).(Connection)
+	return connection, ok
 }

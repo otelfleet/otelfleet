@@ -1,0 +1,16 @@
+# Defined in code, not metadata.yaml: opentelemetry-collector-contrib/cmd/opampsupervisor/supervisor/telemetry/metrics.go
+groups:
+  - id: metric.supervisor.agent.health_status
+    type: metric
+    metric_name: supervisor.agent.health_status
+    brief: Current health status of the collector (1=healthy, 0=unhealthy).
+    instrument: updowncounter
+    unit: ""
+    stability: development
+  - id: metric.supervisor.agent.fallback_status
+    type: metric
+    metric_name: supervisor.agent.fallback_status
+    brief: Current fallback status of the collector (1=fallback active, 0=fallback inactive).
+    instrument: updowncounter
+    unit: ""
+    stability: development

@@ -97,7 +97,7 @@ export function ResourceListPage({ entityType }: { entityType: EntityType }) {
         <Text>Are you sure you want to delete "{keyToDelete}"? This action cannot be undone.</Text>
         <Group justify="flex-end" mt="md">
           <Button variant="default" onClick={closeDeleteModal}>Cancel</Button>
-          <Button color="red" onClick={handleDelete}>Delete</Button>
+          <Button variant="filled" color="red" onClick={handleDelete}>Delete</Button>
         </Group>
       </Modal>
     </>

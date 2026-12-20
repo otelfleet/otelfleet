@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { fn } from 'storybook/test';
 import { create } from '@bufbuild/protobuf';
 import {
-    CollectorDescriptionAndStatusSchema,
+    CollectorViewSchema,
     CollectorState,
     ConfigSyncStatus,
 } from '../../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
-import type { CollectorDescriptionAndStatus } from '../../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
+import type { CollectorView } from '../../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import { Table } from '../Table';
 import { buildAgentColumns } from './agentColumns';
 
@@ -46,9 +46,9 @@ function mockAgent(init: {
     lastError?: string;
     syncStatus: ConfigSyncStatus;
     syncReason?: string;
-}): CollectorDescriptionAndStatus {
-    return create(CollectorDescriptionAndStatusSchema, {
-        collector: {
+}): CollectorView {
+    return create(CollectorViewSchema, {
+        desc: {
             id: init.id,
             friendlyName: init.name,
         },
@@ -66,7 +66,7 @@ function mockAgent(init: {
     });
 }
 
-const AGENTS: CollectorDescriptionAndStatus[] = [
+const AGENTS: CollectorView[] = [
     mockAgent({
         id: 'agent-web-01',
         name: 'web-collector-01',
@@ -110,7 +110,7 @@ const AGENTS: CollectorDescriptionAndStatus[] = [
 // --- Interactive wrapper ---------------------------------------------------
 
 interface AgentsTableDemoProps {
-    data: CollectorDescriptionAndStatus[];
+    data: CollectorView[];
     selectable: boolean;
     onDelete: (agentId: string, agentName: string) => void;
 }
@@ -120,11 +120,11 @@ function AgentsTableDemo({ data, selectable, onDelete }: AgentsTableDemoProps) {
     const columns = buildAgentColumns({ onDelete });
 
     return (
-        <Table<CollectorDescriptionAndStatus>
+        <Table<CollectorView>
             title="OpenTelemetry Collector agents"
             data={data}
             columns={columns}
-            rowKey={(row) => row.collector?.id ?? ''}
+            rowKey={(row) => row.desc?.id ?? ''}
             selectable={selectable}
             selectedKeys={selectedKeys}
             onSelectionChange={setSelectedKeys}

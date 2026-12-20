@@ -7,10 +7,14 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"net/http"
 	"os"
 	"slices"
 	"strconv"
 	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"connectrpc.com/validate"
 
@@ -29,7 +33,9 @@ import (
 	logutil "github.com/otelfleet/otelfleet/pkg/logutil"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/services/opamp"
+	pluginsvc "github.com/otelfleet/otelfleet/pkg/services/plugin"
 	storagesvc "github.com/otelfleet/otelfleet/pkg/services/storage"
+	"github.com/otelfleet/otelfleet/pkg/services/validation"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util/connectutil"
 	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
@@ -69,13 +75,18 @@ type OtelFleet struct {
 	tokenStore object.KeyValue[*bootstrapv1alpha1.BootstrapToken]
 	deployMgr  deployment.Manager
 
-	opampServer *opamp.Server
+	opampServer   *opamp.Server
+	metricsPlugin *pluginsvc.Service
+	logsPlugin    *pluginsvc.Service
+	tracesPlugin  *pluginsvc.Service
+	validation    *validation.Service
 
 	serviceMap map[string]services.Service
 	server     *server.Server
 	serverConf server.Config
 
-	autenticator authenticator.Authenticator
+	autenticator         authenticator.Authenticator
+	browserAuthenticator authenticator.Authenticator
 
 	connectOpts         []connect.HandlerOption
 	httpInstrumentation *otelfleet_svc.HTTPInstrumentation
@@ -152,7 +163,18 @@ func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory) (*OtelF
 	f.server = srv
 	f.serverConf = conf
 	f.httpInstrumentation = otelfleet_svc.NewHTTPInstrumentation(srv.HTTP, l, tracers, f.connectOpts...)
-	f.grpcInstrumentation = otelfleet_svc.NewGRPCInstrumentation(srv.GRPC)
+	f.grpcInstrumentation = otelfleet_svc.NewGRPCInstrumentation(srv.GRPC, tracers)
+	browserAuth := authenticator.Func(func(ctx context.Context, r *http.Request) (authenticator.Connection, error) {
+		if f.cfg.Oauth == nil {
+			return authenticator.Connection{Method: authenticator.AuthMethodNone}, nil
+		}
+		if f.browserAuthenticator == nil {
+			return authenticator.Connection{}, status.Error(codes.Unauthenticated, "authentication unavailable")
+		}
+		return f.browserAuthenticator.AuthenticateRequest(ctx, r)
+	})
+	f.httpInstrumentation.Authenticator = browserAuth
+	f.grpcInstrumentation.Authenticator = browserAuth
 
 	if err := f.setupModuleManager(); err != nil {
 		return nil, err
