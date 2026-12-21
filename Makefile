@@ -1,4 +1,4 @@
-.PHONY: build build-ui build-agent build-go build-server build-plugins build-plugin-weaver get-weaver build-dev test cover clean example
+.PHONY: build build-ui build-agent build-go build-server build-plugins build-plugin-weaver get-weaver build-dev test cover clean example storybook
 
 VERSION ?= $(shell git describe --tags --always --dirty)
 GITCOMMIT := $(shell git rev-parse --short HEAD)
@@ -27,12 +27,19 @@ WEAVER_DOWNLOAD := $(WEAVER_DIST)/.download
 
 build: build-ui build-go
 
+setup-ui:
+	cd ui && npm ci --ignore-scripts
+
 build-ui:
-	cd ui && npm ci --ignore-scripts && npm run build
+	cd ui && npm run build
 	touch $(UI_DIST)/.gitkeep
+
+storybook: 
+	cd ui && npm run storybook
 
 build-agent:
 	CGO_ENABLED=0 go build --ldflags="$(GOLDFLAGS)" -o ./bin/agent ./cmd/agent/main.go
+
 build-go: build-server build-plugins
 
 build-server:
