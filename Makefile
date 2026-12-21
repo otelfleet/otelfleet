@@ -1,4 +1,4 @@
-.PHONY: build build-ui build-agent build-go build-server build-plugins build-plugin-weaver get-weaver build-dev test cover clean example storybook
+.PHONY: build build-ui build-agent build-go build-server build-plugins build-plugin-weaver get-weaver build-dev test cover clean example storybook testenv testenv-rebuild
 
 VERSION ?= $(shell git describe --tags --always --dirty)
 GITCOMMIT := $(shell git rev-parse --short HEAD)
@@ -44,6 +44,12 @@ build-go: build-server build-plugins
 
 build-server:
 	CGO_ENABLED=0 go build --ldflags="$(GOLDFLAGS)" -o ./bin/otelfleet ./cmd/server/main.go
+
+testenv:
+	cd internal/testenv && GOWORK=off go run ./cmd
+
+testenv-rebuild: build
+	cd internal/testenv && GOWORK=off go run ./cmd
 
 build-plugins:
 	$(foreach p,$(PLUGINS),CGO_ENABLED=0 go build --ldflags="$(GOLDFLAGS)" -o $(PLUGINS_DIR)/plugin_$(p) ./cmd/plugin/$(p) &&) true
