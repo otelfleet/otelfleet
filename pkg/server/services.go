@@ -135,6 +135,7 @@ func (o *OtelFleet) setupModuleManager() error {
 			o.store.Schema(),
 			o.server.HTTPListenAddr().String(),
 			o.cfg.OTLP,
+			o.cfg.OpAMP,
 			o.deployMgr,
 			eventsink.NewEventSink(object.NewKeyValueAdapter[*eventv1alpha1.Event](o.store.Schema()), eventsink.GroupCollector),
 			o.cfg.Certificates,

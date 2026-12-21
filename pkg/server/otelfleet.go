@@ -227,6 +227,24 @@ func (o *OtelFleet) Ready() <-chan struct{} {
 	return o.readyC
 }
 
+type Listeners struct {
+	HTTP  net.Addr
+	GRPC  net.Addr
+	OpAMP net.Addr
+}
+
+// Listeners returns the active set of listeners for this server.
+func (o *OtelFleet) Listeners() Listeners {
+	l := Listeners{
+		HTTP: o.server.HTTPListenAddr(),
+		GRPC: o.server.GRPCListenAddr(),
+	}
+	if o.opampServer != nil {
+		l.OpAMP = o.opampServer.Addr()
+	}
+	return l
+}
+
 // Shutdown is closed when Run returns.
 func (o *OtelFleet) Shutdown() <-chan struct{} {
 	return o.shutdownC
