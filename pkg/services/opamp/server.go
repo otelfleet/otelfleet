@@ -32,6 +32,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+const gracefulStartupTime = 30 * time.Second
+
 type Server struct {
 	tracerProvider trace.TracerProvider
 	logger         *slog.Logger
@@ -58,6 +60,7 @@ type Server struct {
 	configFilterSync *opampsync.ConfigFilterSync
 
 	deployMgr deployment.Manager
+	reconnect reconnectGrace
 	services.Service
 	otlpConfig *config.OTLPConfig
 	reporter   event.EventSink
@@ -66,6 +69,8 @@ type Server struct {
 
 	authenticator   authenticator.Authenticator
 	credentialStore creds.Store
+
+	startedAt time.Time
 }
 
 func NewServer(
@@ -102,6 +107,11 @@ func NewServer(
 		reporter:      reporter,
 		nameGen:       *util.NewNameGenerator(nil),
 		authenticator: authenticator,
+		reconnect: reconnectGrace{
+			mgr:    deployMgr,
+			logger: l,
+			period: gracefulStartupTime,
+		},
 	}
 
 	s.Service = services.NewBasicService(s.start, s.running, s.stop)
@@ -109,6 +119,9 @@ func NewServer(
 }
 
 func (s *Server) running(ctx context.Context) error {
+	var wg sync.WaitGroup
+	wg.Go(func() { s.reconnect.Run(ctx, s.startedAt) })
+	defer wg.Wait()
 	return s.configFilterSync.Running(ctx)
 }
 
@@ -150,6 +163,7 @@ func (s *Server) start(ctx context.Context) error {
 			return fmt.Errorf("read collector CA certificate: %w", err)
 		}
 	}
+	s.startedAt = time.Now()
 	if err := s.opampSrv.Start(settings); err != nil {
 		s.logger.With("err", err.Error()).Error("failed to start opamp server")
 		return fmt.Errorf("failed to start opamp server: %w", err)
