@@ -52,14 +52,17 @@ func Open(dirname string, options *pebble.Options) (*pebble.DB, error) {
 	if options == nil {
 		options = new(pebble.Options)
 	}
+	if dirname == "memory://" {
+		dirname = ""
+		options.FS = vfs.NewMem()
+	} else if options.FS == nil {
+		options.FS = NewSecureFS(vfs.Default)
+	}
 	options.LoggerAndTracer = pebbleLogger{
 		logger: slog.Default().With("storage-engine", "pebble"),
 	}
 	eventListener := pebble.MakeLoggingEventListener(options.LoggerAndTracer)
 	options.EventListener = &eventListener
-	if options.FS == nil {
-		options.FS = NewSecureFS(vfs.Default)
-	}
 	options.ApplyCompressionSettings(func() pebble.DBCompressionSettings {
 		return pebble.DBCompressionBalanced
 	})
@@ -308,5 +311,7 @@ func (k *prefixedKV) drainChanges(ctx context.Context, out chan<- kv.WatchEvent,
 	return cursor, nil
 }
 
-var _ kv.BaseKV = (*prefixedKV)(nil)
-var _ kv.KVBroker = (*KVBroker)(nil)
+var (
+	_ kv.BaseKV   = (*prefixedKV)(nil)
+	_ kv.KVBroker = (*KVBroker)(nil)
+)

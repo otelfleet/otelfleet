@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -38,7 +39,9 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/services/validation"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util/connectutil"
+	"github.com/otelfleet/otelfleet/pkg/util/contextutil"
 	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 func initLogger(logFormat string, logLevel dslog.Level) *logger {
@@ -84,6 +87,10 @@ type OtelFleet struct {
 	serviceMap map[string]services.Service
 	server     *server.Server
 	serverConf server.Config
+	serverLog  *logger
+
+	readyC    chan struct{}
+	shutdownC chan struct{}
 
 	autenticator         authenticator.Authenticator
 	browserAuthenticator authenticator.Authenticator
@@ -93,7 +100,32 @@ type OtelFleet struct {
 	grpcInstrumentation *otelfleet_svc.GRPCInstrumentation
 }
 
-func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory) (*OtelFleet, error) {
+type PrometheusRegistry interface {
+	prometheus.Registerer
+	prometheus.Gatherer
+}
+
+type options struct {
+	registerer prometheus.Registerer
+	gatherer   prometheus.Gatherer
+}
+
+type Option func(*options)
+
+// WithPrometheusRegistry registers server metrics in reg and serves /metrics from it.
+// This allows us to run multiple otelfleet instances in process.
+func WithPrometheusRegistry(reg PrometheusRegistry) Option {
+	return func(o *options) {
+		o.registerer = reg
+		o.gatherer = reg
+	}
+}
+
+func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory, opts ...Option) (*OtelFleet, error) {
+	o := options{registerer: prometheus.DefaultRegisterer, gatherer: prometheus.DefaultGatherer}
+	for _, opt := range opts {
+		opt(&o)
+	}
 	l := slog.Default()
 	f := &OtelFleet{
 		logger:  l,
@@ -102,6 +134,8 @@ func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory) (*OtelF
 		connectOpts: []connect.HandlerOption{
 			connect.WithInterceptors(validate.NewInterceptor(), connectutil.StatusInterceptor()),
 		},
+		readyC:    make(chan struct{}),
+		shutdownC: make(chan struct{}),
 	}
 
 	httpListenHost, httpListenPort, err := net.SplitHostPort(cfg.HttpListenAddr)
@@ -130,6 +164,8 @@ func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory) (*OtelF
 		GRPCListenAddress:             grpcListenHost,
 		GRPCListenPort:                grpcListenPortNum,
 		DoNotAddDefaultHTTPMiddleware: true,
+		Registerer:                    o.registerer,
+		Gatherer:                      o.gatherer,
 		LogFormat:                     dslog.LogfmtFormat,
 		LogLevel: dslog.Level{
 			Option: level.AllowInfo(),
@@ -154,14 +190,21 @@ func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory) (*OtelF
 		}
 	}
 
-	conf.Log = initLogger(conf.LogFormat, conf.LogLevel)
+	serverLog := initLogger(conf.LogFormat, conf.LogLevel)
+	f.serverLog = serverLog
+	conf.Log = serverLog
+	f.serverConf = conf
+	if err := f.setupModuleManager(); err != nil {
+		_ = serverLog.w.Close()
+		return nil, err
+	}
 
 	srv, err := server.New(conf)
 	if err != nil {
+		_ = serverLog.w.Close()
 		return nil, err
 	}
 	f.server = srv
-	f.serverConf = conf
 	f.httpInstrumentation = otelfleet_svc.NewHTTPInstrumentation(srv.HTTP, l, tracers, f.connectOpts...)
 	f.grpcInstrumentation = otelfleet_svc.NewGRPCInstrumentation(srv.GRPC, tracers)
 	browserAuth := authenticator.Func(func(ctx context.Context, r *http.Request) (authenticator.Connection, error) {
@@ -176,13 +219,23 @@ func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory) (*OtelF
 	f.httpInstrumentation.Authenticator = browserAuth
 	f.grpcInstrumentation.Authenticator = browserAuth
 
-	if err := f.setupModuleManager(); err != nil {
-		return nil, err
-	}
 	return f, nil
 }
 
+// Ready is closed once all services started by Run are healthy.
+func (o *OtelFleet) Ready() <-chan struct{} {
+	return o.readyC
+}
+
+// Shutdown is closed when Run returns.
+func (o *OtelFleet) Shutdown() <-chan struct{} {
+	return o.shutdownC
+}
+
 func (o *OtelFleet) Run(ctx context.Context) error {
+	defer close(o.shutdownC)
+	defer o.serverLog.w.Close()
+
 	svcMap, err := o.mm.InitModuleServices(o.cfg.Services...)
 	if err != nil {
 		return err
@@ -226,18 +279,32 @@ func (o *OtelFleet) Run(ctx context.Context) error {
 	))
 
 	handler := signals.NewHandler(o.serverConf.Log)
+	signalDone := make(chan struct{})
 	go func() {
+		defer close(signalDone)
 		handler.Loop()
 		mgr.StopAsync()
 	}()
-	printRoutes(o.server.HTTP, o.logger)
-	var stopErr error
-	if err := mgr.StartAsync(ctx); err == nil {
-		stopErr = mgr.AwaitStopped(ctx)
-	}
+	defer func() {
+		handler.Stop()
+		<-signalDone
+	}()
 
-	if stopErr != nil {
-		return stopErr
+	printRoutes(o.server.HTTP, o.logger)
+	managerCtx := context.WithoutCancel(ctx)
+	if err := mgr.StartAsync(managerCtx); err != nil {
+		mgr.StopAsync()
+		_ = mgr.AwaitStopped(managerCtx)
+		return err
+	}
+	if err := mgr.AwaitHealthy(managerCtx); err == nil {
+		close(o.readyC)
+		if err := mgr.AwaitStopped(ctx); err != nil {
+			mgr.StopAsync()
+		}
+	}
+	if err := mgr.AwaitStopped(managerCtx); err != nil {
+		return err
 	}
 
 	if failed := mgr.ServicesByState()[services.Failed]; len(failed) > 0 {
@@ -248,5 +315,9 @@ func (o *OtelFleet) Run(ctx context.Context) error {
 			}
 		}
 	}
-	return nil
+
+	if errors.Is(context.Cause(ctx), contextutil.ErrShutdown) {
+		return nil
+	}
+	return context.Cause(ctx)
 }
