@@ -353,16 +353,11 @@ func (o *OtelFleet) setupModuleManager() error {
 	return nil
 }
 
-// newServerService constructs service from Server component.
-// servicesToWaitFor is called when server is stopping, and should return all
-// services that need to terminate before server actually stops.
-// N.B.: this function is NOT Cortex specific, please let's keep it that way.
-// Passed server should not react on signals. Early return from Run function is considered to be an error.
 func (o *OtelFleet) newServerService(servicesToWaitFor func() []services.Service) services.Service {
 	l := o.logger.With("service", "server")
 	serverDone := make(chan error, 1)
 
-	runFn := func(ctx context.Context) error {
+	startFn := func(context.Context) error {
 		go func() {
 			defer close(serverDone)
 			rl := l
@@ -375,7 +370,10 @@ func (o *OtelFleet) newServerService(servicesToWaitFor func() []services.Service
 			rl.Info("running")
 			serverDone <- o.server.Run()
 		}()
+		return nil
+	}
 
+	runFn := func(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return nil
@@ -393,14 +391,12 @@ func (o *OtelFleet) newServerService(servicesToWaitFor func() []services.Service
 			_ = s.AwaitTerminated(context.Background())
 		}
 
-		// shutdown HTTP and gRPC servers (this also unblocks Run)
 		o.server.Shutdown()
-
-		// if not closed yet, wait until server stops.
+		o.server.Stop()
 		<-serverDone
 		l.Info("server stopped")
 		return nil
 	}
 
-	return services.NewBasicService(nil, runFn, stoppingFn)
+	return services.NewBasicService(startFn, runFn, stoppingFn)
 }
