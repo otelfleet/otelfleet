@@ -29,6 +29,7 @@ type Config struct {
 	StorageConfig        *StorageConfig    `yaml:"storage,omitempty"`
 	UI                   *UIConfig         `yaml:"ui,omitempty"`
 	OTLP                 *OTLPConfig       `yaml:"otlp,omitempty"`
+	OpAMP                *OpAMPConfig      `yaml:"opamp,omitempty"`
 	LSP                  *LSPConfig        `yaml:"lsp,omitempty"`
 	Oauth                *OauthConfig      `yaml:"oauth,omitempty"`
 	Validation           *ValidationConfig `yaml:"validation,omitempty"`
@@ -93,9 +94,13 @@ func (c *Config) Sanitize() {
 	if c.LSP == nil {
 		c.LSP = &LSPConfig{}
 	}
+	if c.OpAMP == nil {
+		c.OpAMP = &OpAMPConfig{}
+	}
 
 	c.UI.Sanitize()
 	c.LSP.Sanitize()
+	c.OpAMP.Sanitize()
 	c.OTLP.Sanitize(c.GatewayAdvertiseAddr)
 	if c.Oauth != nil {
 		c.Oauth.Sanitize(c.GatewayScheme(), c.GatewayAdvertiseAddr)
@@ -157,6 +162,11 @@ func (c *Config) Validate() error {
 	if c.UI != nil {
 		if err := c.UI.Validate(); err != nil {
 			return err
+		}
+	}
+	if c.OpAMP != nil {
+		if err := c.OpAMP.Validate(); err != nil {
+			return fmt.Errorf("opamp: %w", err)
 		}
 	}
 	if c.Certificates != nil {
@@ -545,6 +555,30 @@ func (c *OTLPConfig) Validate() error {
 		c.MetricsAPIPath == c.TraceAPIPath ||
 		c.LogsAPIPath == c.TraceAPIPath {
 		return errors.New("otlp api paths must be distinct")
+	}
+	return nil
+}
+
+type OpAMPConfig struct {
+	ListenAddr string `yaml:"listen_address"`
+	ListenPath string `yaml:"listen_path"`
+}
+
+func (c *OpAMPConfig) Sanitize() {
+	if c.ListenAddr == "" {
+		c.ListenAddr = "0.0.0.0:4320"
+	}
+	if c.ListenPath == "" {
+		c.ListenPath = "/v1/opamp"
+	}
+}
+
+func (c *OpAMPConfig) Validate() error {
+	if _, _, err := net.SplitHostPort(c.ListenAddr); err != nil {
+		return fmt.Errorf("listen address: %w", err)
+	}
+	if err := validateAPIPath(c.ListenPath); err != nil {
+		return fmt.Errorf("listen path: %w", err)
 	}
 	return nil
 }

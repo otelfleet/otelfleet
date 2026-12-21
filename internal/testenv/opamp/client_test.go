@@ -1,0 +1,205 @@
+package opamp_test
+
+import (
+	"context"
+	"net/http"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/open-telemetry/opamp-go/protobufs"
+	"github.com/otelfleet/otelfleet/internal/testenv"
+	"github.com/otelfleet/otelfleet/internal/testenv/opamp"
+	deploymentv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1/v1alpha1connect"
+	eventv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
+	eventconnect "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1/v1alpha1connect"
+	"github.com/otelfleet/otelfleet/pkg/config"
+	"github.com/otelfleet/otelfleet/pkg/event"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	waitFor = 10 * time.Second
+	tick    = 50 * time.Millisecond
+)
+
+func TestClient(t *testing.T) {
+	cfg := &config.Config{
+		HttpListenAddr: "127.0.0.1:0",
+		GRPCListenAddr: "127.0.0.1:0",
+		Services:       []string{"gateway"},
+		StorageConfig: &config.StorageConfig{
+			File: &config.StorageConfigFilesystem{Path: "memory://"},
+		},
+		OpAMP: &config.OpAMPConfig{
+			ListenAddr: "127.0.0.1:0",
+		},
+	}
+	cfg.Sanitize()
+
+	env := testenv.New(t, testenv.NewDefaultConfig(), cfg)
+	env.Start(t)
+	require.NoError(t, env.WaitForReady(t.Context()))
+	t.Cleanup(func() {
+		assert.NoError(t, env.Stop(context.Background()))
+	})
+
+	collectors := v1alpha1connect.NewCollectorServiceClient(http.DefaultClient, env.HTTPURL())
+	events := eventconnect.NewEventServiceClient(http.DefaultClient, env.HTTPURL())
+
+	t.Run("registers the agent as a collector", func(t *testing.T) {
+		t.Parallel()
+		agent := StartClient(t, env, &opamp.Configuration{
+			InstanceUID: newInstanceUID(),
+			Description: description("foo"),
+		})
+
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			resp, err := collectors.ListCollectors(t.Context(), connect.NewRequest(&deploymentv1alpha1.ListCollectorsRequest{}))
+			require.NoError(c, err)
+			assert.Contains(c, collectorIDs(resp.Msg), agent.ID())
+		}, waitFor, tick)
+
+		resp, err := collectors.GetCollector(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorRequest{
+			CollectorId: agent.ID(),
+		}))
+		require.NoError(t, err)
+		assert.Equal(t, agent.ID(), resp.Msg.GetCollector().GetId())
+		assert.NotEmpty(t, resp.Msg.GetCollector().GetFriendlyName())
+		assert.Equal(t, map[string]string{"service.name": "foo"}, stringAttributes(resp.Msg.GetCollector().GetIdentifyingAttributes()))
+	})
+
+	t.Run("reports connection state", func(t *testing.T) {
+		t.Parallel()
+		agent := StartClient(t, env, &opamp.Configuration{
+			InstanceUID: newInstanceUID(),
+			Description: description("foo"),
+		})
+
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			assert.Equal(c, deploymentv1alpha1.CollectorState_COLLECTOR_STATE_CONNECTED, connState(t, c, collectors, agent.ID()))
+		}, waitFor, tick)
+
+		require.NoError(t, agent.Stop(t.Context()))
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			assert.Equal(c, deploymentv1alpha1.CollectorState_COLLECTOR_STATE_DISCONNECTED, connState(t, c, collectors, agent.ID()))
+		}, waitFor, tick)
+	})
+
+	t.Run("persists reported health", func(t *testing.T) {
+		t.Parallel()
+		agent := StartClient(t, env, &opamp.Configuration{
+			InstanceUID:  newInstanceUID(),
+			Description:  description("foo"),
+			Capabilities: protobufs.AgentCapabilities_AgentCapabilities_ReportsHealth,
+			Health: &protobufs.ComponentHealth{
+				Healthy: false,
+				Status:  "starting",
+			},
+		})
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			resp, err := collectors.Status(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorStatusRequest{
+				CollectorId: agent.ID(),
+			}))
+			require.NoError(c, err)
+			assert.Equal(c, "starting", resp.Msg.GetStatus().GetHealth().GetStatus())
+		}, waitFor, tick)
+
+		require.NoError(t, agent.SetHealth(&protobufs.ComponentHealth{
+			Healthy: true,
+			Status:  "running",
+		}))
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			resp, err := collectors.Status(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorStatusRequest{
+				CollectorId: agent.ID(),
+			}))
+			require.NoError(c, err)
+			assert.True(c, resp.Msg.GetStatus().GetHealth().GetHealthy())
+			assert.Equal(c, "running", resp.Msg.GetStatus().GetHealth().GetStatus())
+		}, waitFor, tick)
+	})
+
+	t.Run("persists reported effective config", func(t *testing.T) {
+		t.Parallel()
+		body := []byte("receivers: {}\n")
+		agent := StartClient(t, env, &opamp.Configuration{
+			InstanceUID:  newInstanceUID(),
+			Description:  description("foo"),
+			Capabilities: protobufs.AgentCapabilities_AgentCapabilities_ReportsEffectiveConfig,
+			EffectiveConfig: &protobufs.EffectiveConfig{
+				ConfigMap: &protobufs.AgentConfigMap{
+					ConfigMap: map[string]*protobufs.AgentConfigFile{
+						"config.yaml": {Body: body, ContentType: "text/yaml"},
+					},
+				},
+			},
+		})
+
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			resp, err := collectors.Status(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorStatusRequest{
+				CollectorId: agent.ID(),
+			}))
+			require.NoError(c, err)
+			file := resp.Msg.GetStatus().GetEffectiveConfig().GetConfigMap().GetConfigMap()["config.yaml"]
+			assert.Equal(c, body, file.GetBody())
+			assert.Equal(c, "text/yaml", file.GetContentType())
+		}, waitFor, tick)
+	})
+
+	t.Run("emits a connected event", func(t *testing.T) {
+		t.Parallel()
+		agent := StartClient(t, env, &opamp.Configuration{
+			InstanceUID: newInstanceUID(),
+			Description: description("foo"),
+		})
+
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			resp, err := events.List(t.Context(), connect.NewRequest(&eventv1alpha1.ListEventRequest{
+				Group: event.GroupCollector,
+			}))
+			require.NoError(c, err)
+			assert.Contains(c, eventReasons(resp.Msg.GetEvents(), agent.ID()), "connected")
+		}, waitFor, tick)
+	})
+
+	t.Run("calls the connect failed hook when the server is unreachable", func(t *testing.T) {
+		t.Parallel()
+		failed := make(chan error, 1)
+		c, err := opamp.StartClient(t.Context(), &opamp.Configuration{
+			ServerURL:   "ws://127.0.0.1:1/v1/opamp",
+			InstanceUID: newInstanceUID(),
+			Description: description("foo"),
+			Hooks: opamp.Hooks{
+				OnConnectFailed: func(_ context.Context, err error) {
+					select {
+					case failed <- err:
+					default:
+					}
+				},
+			},
+		})
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			ctx, ca := context.WithTimeout(context.Background(), waitFor)
+			defer ca()
+			assert.NoError(t, c.Stop(ctx))
+		})
+
+		select {
+		case err := <-failed:
+			assert.Error(t, err)
+		case <-time.After(waitFor):
+			assert.Fail(t, "connect failed hook was not called")
+		}
+	})
+
+	t.Run("returns not found for an unknown collector", func(t *testing.T) {
+		t.Parallel()
+		_, err := collectors.GetCollector(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorRequest{
+			CollectorId: "foo",
+		}))
+		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	})
+}

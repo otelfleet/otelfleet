@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"sync"
@@ -37,7 +38,8 @@ type Server struct {
 	opampSrv       server.OpAMPServer
 	otlpServerAddr string
 
-	certConfig *config.CertConfig
+	opampConfig *config.OpAMPConfig
+	certConfig  *config.CertConfig
 
 	collectorCAPEM []byte
 
@@ -71,6 +73,7 @@ func NewServer(
 	resourceStorage object.TypeURLStore,
 	otlpServerAddr string,
 	otlpConfig *config.OTLPConfig,
+	opampConfig *config.OpAMPConfig,
 	deployMgr deployment.Manager,
 	reporter event.EventSink,
 	certConfig *config.CertConfig,
@@ -81,6 +84,7 @@ func NewServer(
 	s := &Server{
 		tracerProvider:   tracerProvider,
 		logger:           l,
+		opampConfig:      opampConfig,
 		certConfig:       certConfig,
 		deployMgr:        deployMgr,
 		opampSrv:         opampSvr,
@@ -113,10 +117,10 @@ func (s *Server) start(ctx context.Context) error {
 		return fmt.Errorf("failed to start config filter sync: %w", err)
 	}
 
-	addr := "0.0.0.0:4320"
-	s.logger.With("addr", addr).Info("starting opamp server")
+	s.logger.With("addr", s.opampConfig.ListenAddr, "path", s.opampConfig.ListenPath).Info("starting opamp server")
 	settings := server.StartSettings{
-		ListenEndpoint: addr,
+		ListenEndpoint: s.opampConfig.ListenAddr,
+		ListenPath:     s.opampConfig.ListenPath,
 		HTTPMiddleware: otelhttp.NewMiddleware("v1/opamp", otelhttp.WithTracerProvider(s.tracerProvider)),
 		Settings: server.Settings{
 			Callbacks: types.Callbacks{
@@ -152,6 +156,11 @@ func (s *Server) start(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// Addr is nil until the server has started.
+func (s *Server) Addr() net.Addr {
+	return s.opampSrv.Addr()
 }
 
 func (s *Server) stop(failureCase error) error {

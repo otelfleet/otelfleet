@@ -96,6 +96,18 @@ func (e *Environment) WaitForReady(ctx context.Context) error {
 	}
 }
 
+func (e *Environment) Listeners() server.Listeners {
+	return e.srv.Load().Listeners()
+}
+
+func (e *Environment) HTTPURL() string {
+	return "http://" + e.Listeners().HTTP.String()
+}
+
+func (e *Environment) OpAMPURL() string {
+	return "ws://" + e.Listeners().OpAMP.String() + e.cfg.OpAMP.ListenPath
+}
+
 func (e *Environment) ready() <-chan struct{} {
 	return e.srv.Load().Ready()
 }

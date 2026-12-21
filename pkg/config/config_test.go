@@ -335,3 +335,54 @@ func TestValidationConfig(t *testing.T) {
 		}
 	})
 }
+
+func TestOpAMPConfig(t *testing.T) {
+	t.Run("defaults", func(t *testing.T) {
+		cfg := &config.Config{}
+		cfg.Sanitize()
+		assert.Equal(t, &config.OpAMPConfig{
+			ListenAddr: "0.0.0.0:4320",
+			ListenPath: "/v1/opamp",
+		}, cfg.OpAMP)
+	})
+
+	t.Run("yaml", func(t *testing.T) {
+		cfg := &config.Config{}
+		require.NoError(t, yaml.Unmarshal([]byte("opamp:\n  listen_address: 127.0.0.1:0\n  listen_path: /foo\n"), cfg))
+		cfg.Sanitize()
+		assert.Equal(t, &config.OpAMPConfig{
+			ListenAddr: "127.0.0.1:0",
+			ListenPath: "/foo",
+		}, cfg.OpAMP)
+	})
+
+	t.Run("validate", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			cfg     config.OpAMPConfig
+			wantErr bool
+		}{
+			{
+				name: "valid",
+				cfg:  config.OpAMPConfig{ListenAddr: "127.0.0.1:0", ListenPath: "/v1/opamp"},
+			},
+			{
+				name:    "missing port",
+				cfg:     config.OpAMPConfig{ListenAddr: "127.0.0.1", ListenPath: "/v1/opamp"},
+				wantErr: true,
+			},
+			{
+				name:    "relative path",
+				cfg:     config.OpAMPConfig{ListenAddr: "127.0.0.1:0", ListenPath: "v1/opamp"},
+				wantErr: true,
+			},
+		} {
+			err := tc.cfg.Validate()
+			if tc.wantErr {
+				assert.Error(t, err, tc.name)
+			} else {
+				assert.NoError(t, err, tc.name)
+			}
+		}
+	})
+}
