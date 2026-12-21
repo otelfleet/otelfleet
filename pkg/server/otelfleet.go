@@ -44,8 +44,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-func initLogger(logFormat string, logLevel dslog.Level) *logger {
-	w := logutil.NewAsyncWriter(os.Stderr, // Flush after:
+func initLogger(out io.Writer, logFormat string, logLevel dslog.Level) *logger {
+	w := logutil.NewAsyncWriter(out, // Flush after:
 		256<<10, 20, // 256KiB buffer is full (keep 20 buffers).
 		1<<10, // 1K writes or 100ms.
 		100*time.Millisecond,
@@ -108,6 +108,8 @@ type PrometheusRegistry interface {
 type options struct {
 	registerer prometheus.Registerer
 	gatherer   prometheus.Gatherer
+	logger     *slog.Logger
+	logWriter  io.Writer
 }
 
 type Option func(*options)
@@ -121,12 +123,29 @@ func WithPrometheusRegistry(reg PrometheusRegistry) Option {
 	}
 }
 
+func WithLogger(l *slog.Logger) Option {
+	return func(o *options) {
+		o.logger = l
+	}
+}
+
+func WithLogWriter(w io.Writer) Option {
+	return func(o *options) {
+		o.logWriter = w
+	}
+}
+
 func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory, opts ...Option) (*OtelFleet, error) {
-	o := options{registerer: prometheus.DefaultRegisterer, gatherer: prometheus.DefaultGatherer}
+	o := options{
+		registerer: prometheus.DefaultRegisterer,
+		gatherer:   prometheus.DefaultGatherer,
+		logger:     slog.New(slog.DiscardHandler),
+		logWriter:  os.Stderr,
+	}
 	for _, opt := range opts {
 		opt(&o)
 	}
-	l := slog.Default()
+	l := o.logger
 	f := &OtelFleet{
 		logger:  l,
 		cfg:     cfg,
@@ -190,7 +209,7 @@ func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory, opts ..
 		}
 	}
 
-	serverLog := initLogger(conf.LogFormat, conf.LogLevel)
+	serverLog := initLogger(o.logWriter, conf.LogFormat, conf.LogLevel)
 	f.serverLog = serverLog
 	conf.Log = serverLog
 	f.serverConf = conf
@@ -309,6 +328,7 @@ func (o *OtelFleet) Run(ctx context.Context) error {
 	}()
 
 	printRoutes(o.server.HTTP, o.logger)
+	ctx = logutil.WithContext(ctx, o.logger)
 	managerCtx := context.WithoutCancel(ctx)
 	if err := mgr.StartAsync(managerCtx); err != nil {
 		mgr.StopAsync()

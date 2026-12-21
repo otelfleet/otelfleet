@@ -1,6 +1,7 @@
 package logutil
 
 import (
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -50,7 +51,7 @@ func fromLevelString(level string) slog.Level {
 	return LevelInfo
 }
 
-func fromFormatString(format string, level slog.Level) *slog.Logger {
+func fromFormatString(w io.Writer, level slog.Level, format string) *slog.Logger {
 	options := &slog.HandlerOptions{
 		Level:       level,
 		ReplaceAttr: replaceAttr,
@@ -58,22 +59,26 @@ func fromFormatString(format string, level slog.Level) *slog.Logger {
 
 	switch format {
 	case "color":
-		return slog.New(tint.NewHandler(os.Stderr, &tint.Options{
+		return slog.New(tint.NewHandler(w, &tint.Options{
 			Level:       level,
 			TimeFormat:  time.Kitchen,
 			ReplaceAttr: replaceAttr,
 		}))
 	case "json":
-		return slog.New(slog.NewJSONHandler(os.Stderr, options))
+		return slog.New(slog.NewJSONHandler(w, options))
 	case "none":
 		fallthrough
 	default:
-		return slog.New(slog.NewTextHandler(os.Stderr, options))
+		return slog.New(slog.NewTextHandler(w, options))
 	}
 }
 
 func NewLogger(level string, format string) *slog.Logger {
-	return fromFormatString(format, fromLevelString(level))
+	return NewLoggerWithWriter(os.Stderr, level, format)
+}
+
+func NewLoggerWithWriter(w io.Writer, level string, format string) *slog.Logger {
+	return fromFormatString(w, fromLevelString(level), format)
 }
 
 func replaceAttr(_ []string, attr slog.Attr) slog.Attr {

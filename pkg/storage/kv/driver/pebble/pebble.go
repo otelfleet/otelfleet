@@ -48,7 +48,7 @@ func NewSecureFS(underlying vfs.FS) vfs.FS {
 }
 
 // Open opens a pebble database. It sets options useful for pomerium.
-func Open(dirname string, options *pebble.Options) (*pebble.DB, error) {
+func Open(dirname string, options *pebble.Options, logger *slog.Logger) (*pebble.DB, error) {
 	if options == nil {
 		options = new(pebble.Options)
 	}
@@ -59,7 +59,7 @@ func Open(dirname string, options *pebble.Options) (*pebble.DB, error) {
 		options.FS = NewSecureFS(vfs.Default)
 	}
 	options.LoggerAndTracer = pebbleLogger{
-		logger: slog.Default().With("storage-engine", "pebble"),
+		logger: logger.With("storage-engine", "pebble"),
 	}
 	eventListener := pebble.MakeLoggingEventListener(options.LoggerAndTracer)
 	options.EventListener = &eventListener

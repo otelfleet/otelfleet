@@ -51,6 +51,7 @@ func NewStorageService(
 		kvDb, err := otelpebble.Open(
 			cfg.File.Path,
 			nil,
+			logger,
 		)
 		if err != nil {
 			logger.Error("failed to start filesystem KV store")

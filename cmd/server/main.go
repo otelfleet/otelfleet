@@ -41,7 +41,8 @@ func BuildRootCommand() *cobra.Command {
 				}
 			}
 			cfg.Sanitize()
-			slog.SetDefault(cfg.SetupLogger())
+			serverLogger := cfg.SetupLogger()
+			slog.SetDefault(serverLogger)
 			logger.With("version", version.FullVersion()).Info("starting otelfleet")
 
 			if err := cfg.Validate(); err != nil {
@@ -65,7 +66,7 @@ func BuildRootCommand() *cobra.Command {
 				}
 			}()
 
-			srv, err := server.New(*cfg, tracers)
+			srv, err := server.New(*cfg, tracers, server.WithLogger(serverLogger))
 			if err != nil {
 				logger.With("err", err).Error("failed to construct server")
 				os.Exit(1)
