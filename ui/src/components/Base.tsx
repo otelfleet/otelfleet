@@ -76,7 +76,7 @@ const FleetNav: FC = () => {
             <NavLink
                 component={Link}
                 to="/"
-                label="Overview"
+                label="Explorer"
                 leftSection={<DashboardIcon />}
                 active={isCurrent('/')}
             />
