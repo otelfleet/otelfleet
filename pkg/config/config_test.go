@@ -172,44 +172,105 @@ storage:
 }
 
 func TestSanitizeGatewayDefaults(t *testing.T) {
-	oauth := func() *config.OauthConfig { return &config.OauthConfig{} }
 	for _, tc := range []struct {
 		name          string
 		cfg           config.Config
 		wantAdvertise string
-		wantRedirect  string
+		wantURL       string
 	}{
 		{
 			name:          "unspecified ipv4 listener",
-			cfg:           config.Config{Oauth: oauth()},
+			cfg:           config.Config{},
 			wantAdvertise: "localhost:16587",
-			wantRedirect:  "http://localhost:16587/auth/callback",
+			wantURL:       "http://localhost:16587",
 		},
 		{
 			name:          "unspecified ipv6 listener",
-			cfg:           config.Config{HttpListenAddr: "[::]:8080", Oauth: oauth()},
+			cfg:           config.Config{HttpListenAddr: "[::]:8080"},
 			wantAdvertise: "localhost:8080",
-			wantRedirect:  "http://localhost:8080/auth/callback",
+			wantURL:       "http://localhost:8080",
 		},
 		{
 			name:          "specific listener",
-			cfg:           config.Config{HttpListenAddr: "10.0.0.1:8080", Oauth: oauth()},
+			cfg:           config.Config{HttpListenAddr: "10.0.0.1:8080"},
 			wantAdvertise: "10.0.0.1:8080",
-			wantRedirect:  "http://10.0.0.1:8080/auth/callback",
+			wantURL:       "http://10.0.0.1:8080",
 		},
 		{
 			name:          "explicit advertise with tls",
-			cfg:           config.Config{GatewayAdvertiseAddr: "fleet.example.com", Certificates: &config.CertConfig{}, Oauth: oauth()},
+			cfg:           config.Config{GatewayAdvertiseAddr: "fleet.example.com", Certificates: &config.CertConfig{}},
 			wantAdvertise: "fleet.example.com",
-			wantRedirect:  "https://fleet.example.com/auth/callback",
+			wantURL:       "https://fleet.example.com",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.cfg.Sanitize()
 			assert.Equal(t, tc.wantAdvertise, tc.cfg.GatewayAdvertiseAddr)
 			assert.Equal(t, tc.wantAdvertise, tc.cfg.OTLP.AdvertiseAddr)
-			assert.Equal(t, tc.wantRedirect, tc.cfg.Oauth.RedirectURL)
+			assert.Equal(t, tc.wantURL, tc.cfg.GatewayURL().String())
 		})
+	}
+}
+
+func TestAuthConfig(t *testing.T) {
+	t.Run("sanitize defaults scopes", func(t *testing.T) {
+		cfg := &config.AuthConfig{}
+		cfg.Sanitize()
+		assert.Equal(t, []string{"openid", "profile", "email"}, cfg.IdPScopes)
+	})
+
+	t.Run("sanitize keeps explicit scopes", func(t *testing.T) {
+		cfg := &config.AuthConfig{IdPScopes: []string{"openid", "groups"}}
+		cfg.Sanitize()
+		assert.Equal(t, []string{"openid", "groups"}, cfg.IdPScopes)
+	})
+
+	valid := func() config.AuthConfig {
+		return config.AuthConfig{
+			IdPIssuer:       "https://idp.example.com",
+			IdPClientID:     "foo",
+			IdPClientSecret: "bar",
+			IdPScopes:       []string{"openid"},
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		mutate  func(*config.AuthConfig)
+		wantErr string
+	}{
+		{
+			name:   "valid",
+			mutate: func(*config.AuthConfig) {},
+		},
+		{
+			name:    "missing issuer",
+			mutate:  func(c *config.AuthConfig) { c.IdPIssuer = "" },
+			wantErr: "idp_issuer",
+		},
+		{
+			name:    "missing client id",
+			mutate:  func(c *config.AuthConfig) { c.IdPClientID = "" },
+			wantErr: "idp_client_id",
+		},
+		{
+			name:    "missing client secret",
+			mutate:  func(c *config.AuthConfig) { c.IdPClientSecret = "" },
+			wantErr: "idp_client_secret",
+		},
+		{
+			name:    "missing openid scope",
+			mutate:  func(c *config.AuthConfig) { c.IdPScopes = []string{"profile"} },
+			wantErr: "openid",
+		},
+	} {
+		cfg := valid()
+		tc.mutate(&cfg)
+		err := cfg.Validate()
+		if tc.wantErr == "" {
+			assert.NoError(t, err, tc.name)
+			continue
+		}
+		assert.ErrorContains(t, err, tc.wantErr, tc.name)
 	}
 }
 

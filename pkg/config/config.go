@@ -31,7 +31,7 @@ type Config struct {
 	OTLP                 *OTLPConfig       `yaml:"otlp,omitempty"`
 	OpAMP                *OpAMPConfig      `yaml:"opamp,omitempty"`
 	LSP                  *LSPConfig        `yaml:"lsp,omitempty"`
-	Oauth                *OauthConfig      `yaml:"oauth,omitempty"`
+	Auth                 *AuthConfig       `yaml:"auth,omitempty"`
 	Validation           *ValidationConfig `yaml:"validation,omitempty"`
 }
 
@@ -102,8 +102,8 @@ func (c *Config) Sanitize() {
 	c.LSP.Sanitize()
 	c.OpAMP.Sanitize()
 	c.OTLP.Sanitize(c.GatewayAdvertiseAddr)
-	if c.Oauth != nil {
-		c.Oauth.Sanitize(c.GatewayScheme(), c.GatewayAdvertiseAddr)
+	if c.Auth != nil {
+		c.Auth.Sanitize()
 	}
 	if c.Validation != nil {
 		c.Validation.Sanitize()
@@ -119,6 +119,10 @@ func (c *Config) GatewayScheme() string {
 		return "https"
 	}
 	return "http"
+}
+
+func (c *Config) GatewayURL() *url.URL {
+	return &url.URL{Scheme: c.GatewayScheme(), Host: c.GatewayAdvertiseAddr}
 }
 
 func defaultAdvertiseAddr(listenAddr string) string {
@@ -174,9 +178,9 @@ func (c *Config) Validate() error {
 			return err
 		}
 	}
-	if c.Oauth != nil {
-		if err := c.Oauth.Validate(); err != nil {
-			return err
+	if c.Auth != nil {
+		if err := c.Auth.Validate(); err != nil {
+			return fmt.Errorf("auth: %w", err)
 		}
 	}
 	if c.Validation != nil {
@@ -633,65 +637,31 @@ func (c *LSPConfig) Sanitize() {
 	}
 }
 
-// Options contains the fields required for an OAuth 2.0 (inc. OIDC) auth flow.
-//
-// https://tools.ietf.org/html/rfc6749
-// https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest
-type OauthConfig struct {
-	ProviderName string `yaml:"provider_name"`
-
-	// ProviderURL is the endpoint to look for .well-known/openid-configuration
-	// OAuth2 related endpoints and will be autoconfigured based off this URL
-	ProviderURL string `yaml:"provider_url"`
-
-	// ClientID is the application's ID.
-	ClientID string `yaml:"client_id"`
-	// ClientSecret is the application's secret.
-	ClientSecret string `yaml:"client_secret"`
-
-	// RedirectURL is the URL to redirect users going through
-	// the OAuth flow, after the resource owner's URLs.
-	RedirectURL string
-
-	// Scope specifies optional requested permissions.
-	Scopes []string `yaml:"scopes,omitempty"`
-
-	// RequestParams specifies additional key value pairs query params to add
-	// to the request flow signin url.
-	RequestParams map[string]string `yaml:"request_params,omitempty"`
-
-	// When set validates the audience in access tokens.
-	AccessTokenAllowedAudiences *[]string `yaml:"access_token_allowed_audiences"`
-
-	// When set to true, any existing ID token will always be overwritten
-	// (replaced or cleared) after a successful session refresh.
-	OverwriteIDTokenOnRefresh bool `yaml:"overwrite_id_token_on_refresh"`
+type AuthConfig struct {
+	IdPIssuer       string   `yaml:"idp_issuer"`
+	IdPClientID     string   `yaml:"idp_client_id"`
+	IdPClientSecret string   `yaml:"idp_client_secret"`
+	IdPScopes       []string `yaml:"idp_scopes,omitempty"`
 }
 
-func (c *OauthConfig) Sanitize(scheme, gatewayAddr string) {
-	// FIXME: hack. Fix when redesigning a better config system.
-	c.RedirectURL = (&url.URL{Scheme: scheme, Host: gatewayAddr, Path: "/auth/callback"}).String()
+func (c *AuthConfig) Sanitize() {
+	if len(c.IdPScopes) == 0 {
+		c.IdPScopes = []string{"openid", "profile", "email"}
+	}
 }
 
-func (c *OauthConfig) Validate() error {
-	if c.ClientID == "" {
-		return errors.New("client_id is required")
+func (c *AuthConfig) Validate() error {
+	if c.IdPIssuer == "" {
+		return errors.New("idp_issuer is required")
 	}
-	if c.ClientSecret == "" {
-		return errors.New("client_secret is required")
+	if c.IdPClientID == "" {
+		return errors.New("idp_client_id is required")
 	}
-	if c.ProviderURL == "" {
-		return errors.New("provider_url is required")
+	if c.IdPClientSecret == "" {
+		return errors.New("idp_client_secret is required")
 	}
-	if c.ProviderName == "" {
-		return errors.New("provider_name is required")
-	}
-	if c.RedirectURL == "" {
-		return errors.New("redirect_url not set")
-	} else {
-		if _, err := url.Parse(c.RedirectURL); err != nil {
-			return fmt.Errorf("invalid redirect_url : %w", err)
-		}
+	if !slices.Contains(c.IdPScopes, "openid") {
+		return errors.New("idp_scopes must include openid")
 	}
 	return nil
 }
