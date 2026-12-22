@@ -151,7 +151,7 @@ func run(parent context.Context, configPath, pluginsDir string) error {
 		{Name: "OpAMP", Value: env.OpAMPURL()},
 		{Name: "OTLP", Value: env.HTTPURL() + cfg.OTLP.BasePath},
 		{Name: "Log", Value: logPath},
-	}, env.runEnded())
+	}, env.runEnded(), nil)
 
 	var serverErr error
 	if err := env.runFailure(); err != nil {

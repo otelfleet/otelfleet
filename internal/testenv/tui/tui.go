@@ -3,6 +3,8 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/help"
@@ -18,41 +20,83 @@ type Link struct {
 	Value string
 }
 
+type Agents interface {
+	Add(ctx context.Context) error
+	Count() (connected, requested int)
+	Changed() <-chan struct{}
+}
+
 type exitedMsg struct{}
 
+type agentsChangedMsg struct{}
+
+type agentAddedMsg struct{ err error }
+
 type keyMap struct {
+	add  key.Binding
 	quit key.Binding
 }
 
-func (k keyMap) ShortHelp() []key.Binding  { return []key.Binding{k.quit} }
-func (k keyMap) FullHelp() [][]key.Binding { return [][]key.Binding{{k.quit}} }
+func (k keyMap) ShortHelp() []key.Binding  { return []key.Binding{k.add, k.quit} }
+func (k keyMap) FullHelp() [][]key.Binding { return [][]key.Binding{{k.add, k.quit}} }
 
-var keys = keyMap{
-	quit: key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
+func newKeyMap(agents Agents) keyMap {
+	add := key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add agent"))
+	add.SetEnabled(agents != nil)
+	return keyMap{
+		add:  add,
+		quit: key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
+	}
 }
 
 var (
 	titleStyle = lipgloss.NewStyle().Bold(true)
 	nameStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("244"))
 	readyStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("42"))
+	errorStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
 )
 
 type model struct {
+	ctx    context.Context
 	links  []Link
 	help   help.Model
+	keys   keyMap
 	exited <-chan struct{}
+	agents Agents
 
 	serverExited bool
+	connected    int
+	requested    int
+	addErr       error
 }
 
-func newModel(links []Link, exited <-chan struct{}) model {
-	return model{links: links, help: help.New(), exited: exited}
+func newModel(ctx context.Context, links []Link, exited <-chan struct{}, agents Agents) model {
+	h := help.New()
+	h.ShortSeparator = " · "
+	return model{ctx: ctx, links: links, help: h, keys: newKeyMap(agents), exited: exited, agents: agents}
 }
 
 func (m model) Init() tea.Cmd {
-	return func() tea.Msg {
+	waitExited := func() tea.Msg {
 		<-m.exited
 		return exitedMsg{}
+	}
+	if m.agents == nil {
+		return waitExited
+	}
+	return tea.Batch(waitExited, m.waitAgentsChanged())
+}
+
+func (m model) waitAgentsChanged() tea.Cmd {
+	return func() tea.Msg {
+		<-m.agents.Changed()
+		return agentsChangedMsg{}
+	}
+}
+
+func (m model) addAgent() tea.Cmd {
+	return func() tea.Msg {
+		return agentAddedMsg{err: m.agents.Add(m.ctx)}
 	}
 }
 
@@ -61,17 +105,30 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case exitedMsg:
 		m.serverExited = true
 		return m, tea.Quit
+	case agentsChangedMsg:
+		m.connected, m.requested = m.agents.Count()
+		return m, m.waitAgentsChanged()
+	case agentAddedMsg:
+		m.addErr = msg.err
 	case tea.KeyPressMsg:
-		if key.Matches(msg, keys.quit) {
+		switch {
+		case key.Matches(msg, m.keys.quit):
 			return m, tea.Quit
+		case key.Matches(msg, m.keys.add):
+			m.addErr = nil
+			return m, m.addAgent()
 		}
 	}
 	return m, nil
 }
 
 func (m model) View() tea.View {
+	rows := slices.Clone(m.links)
+	if m.requested > 0 {
+		rows = append(rows, Link{Name: "Agents", Value: fmt.Sprintf("%d/%d", m.connected, m.requested)})
+	}
 	width := 0
-	for _, l := range m.links {
+	for _, l := range rows {
 		width = max(width, lipgloss.Width(l.Name))
 	}
 
@@ -80,22 +137,26 @@ func (m model) View() tea.View {
 	b.WriteString("  ")
 	b.WriteString(readyStyle.Render("● ready"))
 	b.WriteString("\n\n")
-	for _, l := range m.links {
+	for _, l := range rows {
 		b.WriteString(nameStyle.Render(l.Name + strings.Repeat(" ", width-lipgloss.Width(l.Name))))
 		b.WriteString("  ")
 		b.WriteString(l.Value)
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
-	b.WriteString(m.help.ShortHelpView(keys.ShortHelp()))
+	if m.addErr != nil {
+		b.WriteString(errorStyle.Render(m.addErr.Error()))
+		b.WriteString("\n")
+	}
+	b.WriteString(m.help.ShortHelpView(m.keys.ShortHelp()))
 
 	v := tea.NewView(b.String())
 	v.AltScreen = true
 	return v
 }
 
-func Run(ctx context.Context, links []Link, exited <-chan struct{}) error {
-	final, err := tea.NewProgram(newModel(links, exited), tea.WithContext(ctx)).Run()
+func Run(ctx context.Context, links []Link, exited <-chan struct{}, agents Agents) error {
+	final, err := tea.NewProgram(newModel(ctx, links, exited, agents), tea.WithContext(ctx)).Run()
 	if err != nil {
 		return err
 	}
