@@ -3,51 +3,17 @@ package tailnet
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
-	"os"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func listenLoopback(t *testing.T) net.Listener {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	t.Cleanup(func() { ln.Close() })
-	return ln
-}
-
-func serveEcho(t *testing.T, ln net.Listener) {
-	t.Helper()
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer c.Close()
-				io.Copy(c, c)
-			}()
-		}
-	}()
-}
-
-func roundTrip(t *testing.T, c net.Conn, msg string) {
-	t.Helper()
-	require.NoError(t, c.SetDeadline(time.Now().Add(5*time.Second)))
-	_, err := c.Write([]byte(msg))
-	require.NoError(t, err)
-	buf := make([]byte, len(msg))
-	_, err = io.ReadFull(c, buf)
-	require.NoError(t, err)
-	assert.Equal(t, msg, string(buf))
-}
 
 func TestForward(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
@@ -100,7 +66,7 @@ func TestForward(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, plain.SetReadDeadline(time.Now().Add(5*time.Second)))
 		_, err = io.ReadAll(plain)
-		assert.NotErrorIs(t, err, os.ErrDeadlineExceeded)
+		assert.True(t, err == nil || errors.Is(err, syscall.ECONNRESET), "plaintext client should be closed, got %v", err)
 
 		c, err := tls.Dial("tcp", front.Addr().String(), &tls.Config{RootCAs: pool})
 		require.NoError(t, err)
@@ -138,7 +104,7 @@ func TestForward(t *testing.T) {
 		defer c.Close()
 		require.NoError(t, c.SetReadDeadline(time.Now().Add(5*time.Second)))
 		_, err = io.ReadAll(c)
-		assert.NotErrorIs(t, err, os.ErrDeadlineExceeded)
+		assert.NoError(t, err)
 
 		revived, err := net.Listen("tcp", backendAddr)
 		require.NoError(t, err)
@@ -151,7 +117,7 @@ func TestForward(t *testing.T) {
 		roundTrip(t, c2, "foo")
 	})
 
-	t.Run("close waits for connections to end", func(t *testing.T) {
+	t.Run("close ends open connections and stops accepting", func(t *testing.T) {
 		backend := listenLoopback(t)
 		serveEcho(t, backend)
 		front := listenLoopback(t)
