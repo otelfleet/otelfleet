@@ -9,9 +9,11 @@ import (
 	"github.com/grafana/dskit/middleware"
 	"github.com/grafana/dskit/modules"
 	"github.com/grafana/dskit/services"
+	authv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
 	eventv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
+	"github.com/otelfleet/otelfleet/pkg/auth/session"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	"github.com/otelfleet/otelfleet/pkg/plugin"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
@@ -32,6 +34,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/weaver/registry"
 	"github.com/rs/cors"
 	"github.com/samber/lo"
+	"github.com/zitadel/oidc/v3/pkg/client/rp"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
@@ -103,7 +106,19 @@ func (o *OtelFleet) setupModuleManager() error {
 	})
 
 	o.RegisterModule(su.Authenticate, func() (services.Service, error) {
-		authSvc := authorization.NewAuthService()
+		var party rp.RelyingParty
+		if o.cfg.Auth != nil {
+			var err error
+			party, err = authorization.NewRelyingParty(context.TODO(), o.cfg.Auth, o.cfg.GatewayURL().JoinPath("/auth/callback").String())
+			if err != nil {
+				return nil, err
+			}
+		}
+		sessions := session.NewStore(
+			object.NewKeyValueAdapter[*authv1alpha1.User](o.store.Schema()),
+			object.NewKeyValueAdapter[*authv1alpha1.Session](o.store.Schema()),
+		)
+		authSvc := authorization.NewAuthService(o.cfg.GatewayURL(), party, sessions)
 		o.browserAuthenticator = authSvc
 		return authSvc, nil
 	})
