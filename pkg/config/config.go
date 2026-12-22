@@ -10,6 +10,7 @@ import (
 	stdpath "path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +34,11 @@ type Config struct {
 	LSP                  *LSPConfig        `yaml:"lsp,omitempty"`
 	Auth                 *AuthConfig       `yaml:"auth,omitempty"`
 	Validation           *ValidationConfig `yaml:"validation,omitempty"`
+	Tailscale            *TailscaleConfig  `yaml:"tailscale,omitempty"`
+}
+
+type TailscaleConfig struct {
+	Auto bool `yaml:"auto"`
 }
 
 // Sanitize sets sane required defaults if none are present
@@ -53,7 +59,7 @@ func (c *Config) Sanitize() {
 	if c.GRPCListenAddr == "" {
 		c.GRPCListenAddr = "0.0.0.0:16586"
 	}
-	if c.GatewayAdvertiseAddr == "" {
+	if c.GatewayAdvertiseAddr == "" && c.Tailscale == nil {
 		c.GatewayAdvertiseAddr = defaultAdvertiseAddr(c.HttpListenAddr)
 	}
 	if len(c.Services) == 0 {
@@ -102,6 +108,7 @@ func (c *Config) Sanitize() {
 	c.LSP.Sanitize()
 	c.OpAMP.Sanitize()
 	c.OTLP.Sanitize(c.GatewayAdvertiseAddr)
+	c.OTLP.AdvertiseTLS = c.GatewayScheme() == "https"
 	if c.Auth != nil {
 		c.Auth.Sanitize()
 	}
@@ -115,10 +122,44 @@ func (c *Config) TLSEnabled() bool {
 }
 
 func (c *Config) GatewayScheme() string {
-	if c.TLSEnabled() {
+	if c.TLSEnabled() || c.Tailscale != nil {
 		return "https"
 	}
 	return "http"
+}
+
+func (c *Config) SetTailnetHost(host string) {
+	host = strings.TrimSuffix(host, ".")
+	if c.GatewayAdvertiseAddr == "" {
+		_, port, _ := net.SplitHostPort(c.HttpListenAddr)
+		c.GatewayAdvertiseAddr = net.JoinHostPort(host, port)
+	}
+	if c.OTLP.AdvertiseAddr == "" {
+		c.OTLP.AdvertiseAddr = c.GatewayAdvertiseAddr
+	}
+}
+
+func (c *Config) validateTailscale() error {
+	if !c.Tailscale.Auto {
+		return errors.New("tailscale: auto: false is not implemented")
+	}
+	listenAddrs := map[string]string{
+		"http_listen_addr": c.HttpListenAddr,
+		"grpc_listen_addr": c.GRPCListenAddr,
+	}
+	if c.OpAMP != nil {
+		listenAddrs["opamp.listen_address"] = c.OpAMP.ListenAddr
+	}
+	for field, addr := range listenAddrs {
+		_, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return fmt.Errorf("tailscale: %s: %w", field, err)
+		}
+		if p, err := strconv.Atoi(port); err != nil || p == 0 {
+			return fmt.Errorf("tailscale: %s needs a fixed port", field)
+		}
+	}
+	return nil
 }
 
 func (c *Config) GatewayURL() *url.URL {
@@ -186,6 +227,11 @@ func (c *Config) Validate() error {
 	if c.Validation != nil {
 		if err := c.Validation.Validate(); err != nil {
 			return fmt.Errorf("validation: %w", err)
+		}
+	}
+	if c.Tailscale != nil {
+		if err := c.validateTailscale(); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -515,6 +561,7 @@ func (s *StorageConfigClient) Validate() error {
 type OTLPConfig struct {
 	ListenAddr     string `yaml:"listen_address"`
 	AdvertiseAddr  string `yaml:"advertise_addr,omitempty"`
+	AdvertiseTLS   bool   `yaml:"-"`
 	BasePath       string `yaml:"base_path"`
 	MetricsAPIPath string `yaml:"metrics_api_path"`
 	LogsAPIPath    string `yaml:"logs_api_path"`

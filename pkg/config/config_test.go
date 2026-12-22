@@ -212,6 +212,137 @@ func TestSanitizeGatewayDefaults(t *testing.T) {
 	}
 }
 
+func TestSanitizeAdvertiseTLS(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cfg  config.Config
+		want bool
+	}{
+		{name: "no block", cfg: config.Config{}, want: false},
+		{name: "certs", cfg: config.Config{Certificates: &config.CertConfig{}}, want: true},
+		{name: "tailscale", cfg: config.Config{Tailscale: &config.TailscaleConfig{Auto: true}}, want: true},
+	} {
+		tc.cfg.Sanitize()
+		assert.Equal(t, tc.want, tc.cfg.OTLP.AdvertiseTLS, tc.name)
+	}
+}
+
+func TestSetTailnetHost(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		cfg           config.Config
+		host          string
+		wantAdvertise string
+		wantOTLP      string
+		wantURL       string
+	}{
+		{
+			name:          "tailscale tls",
+			cfg:           config.Config{Tailscale: &config.TailscaleConfig{Auto: true}},
+			host:          "otelfleet.x.ts.net.",
+			wantAdvertise: "otelfleet.x.ts.net:16587",
+			wantOTLP:      "otelfleet.x.ts.net:16587",
+			wantURL:       "https://otelfleet.x.ts.net:16587",
+		},
+		{
+			name: "tailscale with certs",
+			cfg: config.Config{
+				Tailscale:    &config.TailscaleConfig{Auto: true},
+				Certificates: &config.CertConfig{},
+			},
+			host:          "100.64.0.1",
+			wantAdvertise: "100.64.0.1:16587",
+			wantOTLP:      "100.64.0.1:16587",
+			wantURL:       "https://100.64.0.1:16587",
+		},
+		{
+			name: "explicit gateway address",
+			cfg: config.Config{
+				Tailscale:            &config.TailscaleConfig{Auto: true},
+				GatewayAdvertiseAddr: "fleet.example.com",
+			},
+			host:          "otelfleet.x.ts.net.",
+			wantAdvertise: "fleet.example.com",
+			wantOTLP:      "fleet.example.com",
+			wantURL:       "https://fleet.example.com",
+		},
+		{
+			name: "explicit otlp address",
+			cfg: config.Config{
+				Tailscale: &config.TailscaleConfig{Auto: true},
+				OTLP:      &config.OTLPConfig{AdvertiseAddr: "otlp.example.com"},
+			},
+			host:          "otelfleet.x.ts.net.",
+			wantAdvertise: "otelfleet.x.ts.net:16587",
+			wantOTLP:      "otlp.example.com",
+			wantURL:       "https://otelfleet.x.ts.net:16587",
+		},
+	} {
+		tc.cfg.Sanitize()
+		tc.cfg.SetTailnetHost(tc.host)
+		assert.Equal(t, tc.wantAdvertise, tc.cfg.GatewayAdvertiseAddr, tc.name)
+		assert.Equal(t, tc.wantOTLP, tc.cfg.OTLP.AdvertiseAddr, tc.name)
+		assert.Equal(t, tc.wantURL, tc.cfg.GatewayURL().String(), tc.name)
+	}
+}
+
+func TestTailscaleValidate(t *testing.T) {
+	valid := func() config.Config {
+		return config.Config{
+			StorageConfig: &config.StorageConfig{File: &config.StorageConfigFilesystem{Path: "./kv"}},
+			Tailscale:     &config.TailscaleConfig{Auto: true},
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		mutate  func(*config.Config)
+		wantErr string
+	}{
+		{name: "auto", mutate: func(*config.Config) {}},
+		{
+			name: "with certs",
+			mutate: func(c *config.Config) {
+				c.Certificates = &config.CertConfig{
+					Server: config.ServerCertConfig{CertFile: "foo", KeyFile: "bar", CaCertFile: "baz"},
+					Collectors: config.CollectorCertConfig{
+						CaCertFile: "foo", CaKeyFile: "bar", ValidFor: time.Hour, RenewBefore: time.Minute,
+					},
+				}
+			},
+		},
+		{
+			name:    "auto false",
+			mutate:  func(c *config.Config) { c.Tailscale.Auto = false },
+			wantErr: "not implemented",
+		},
+		{
+			name:    "http port 0",
+			mutate:  func(c *config.Config) { c.HttpListenAddr = "0.0.0.0:0" },
+			wantErr: "http_listen_addr needs a fixed port",
+		},
+		{
+			name:    "grpc port 0",
+			mutate:  func(c *config.Config) { c.GRPCListenAddr = "0.0.0.0:0" },
+			wantErr: "grpc_listen_addr needs a fixed port",
+		},
+		{
+			name:    "opamp port 0",
+			mutate:  func(c *config.Config) { c.OpAMP = &config.OpAMPConfig{ListenAddr: "0.0.0.0:0"} },
+			wantErr: "opamp.listen_address needs a fixed port",
+		},
+	} {
+		cfg := valid()
+		tc.mutate(&cfg)
+		cfg.Sanitize()
+		err := cfg.Validate()
+		if tc.wantErr == "" {
+			assert.NoError(t, err, tc.name)
+			continue
+		}
+		assert.ErrorContains(t, err, tc.wantErr, tc.name)
+	}
+}
+
 func TestAuthConfig(t *testing.T) {
 	t.Run("sanitize defaults scopes", func(t *testing.T) {
 		cfg := &config.AuthConfig{}
