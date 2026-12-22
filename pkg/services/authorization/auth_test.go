@@ -44,22 +44,33 @@ type fakeIdP struct {
 	*httptest.Server
 	key *rsa.PrivateKey
 	ttl time.Duration
+
+	endSessionPath string
 }
 
 func newFakeIdP(t *testing.T) *fakeIdP {
 	t.Helper()
+	return newFakeIdPWithEndSession(t, "")
+}
+
+func newFakeIdPWithEndSession(t *testing.T, endSessionPath string) *fakeIdP {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	idp := &fakeIdP{key: key, ttl: time.Hour}
+	idp := &fakeIdP{key: key, ttl: time.Hour, endSessionPath: endSessionPath}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		doc := map[string]any{
 			"issuer":                                idp.URL,
 			"authorization_endpoint":                idp.URL + "/authorize",
 			"token_endpoint":                        idp.URL + "/token",
 			"jwks_uri":                              idp.URL + "/jwks",
 			"id_token_signing_alg_values_supported": []string{"RS256"},
-		})
+		}
+		if idp.endSessionPath != "" {
+			doc["end_session_endpoint"] = idp.URL + idp.endSessionPath
+		}
+		_ = json.NewEncoder(w).Encode(doc)
 	})
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
@@ -274,12 +285,61 @@ func TestAuthServiceSession(t *testing.T) {
 		assert.Equal(t, codes.PermissionDenied, status.Code(err))
 
 		rec = serve(router, http.MethodPost, "/auth/logout", cookies, http.Header{"Origin": {gatewayURL.String()}})
-		assert.Equal(t, http.StatusNoContent, rec.Code)
+		require.Equal(t, http.StatusSeeOther, rec.Code)
+		assert.Equal(t, "https://gateway.example.com/auth/signed-out", rec.Header().Get("Location"))
 
 		_, err = svc.AuthenticateRequest(t.Context(), req)
 		assert.Equal(t, codes.Unauthenticated, status.Code(err))
 		rec = serve(router, http.MethodGet, "/auth/me", cookies, nil)
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	})
+
+	t.Run("logout redirects through the idp end session endpoint", func(t *testing.T) {
+		idp := newFakeIdPWithEndSession(t, "/logout")
+		svc := newEnabledService(t, idp)
+		router := newRouter(t, svc)
+		sessionCookie := signIn(t, router, "/")
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.AddCookie(sessionCookie)
+		sess, err := svc.lookup(t.Context(), req)
+		require.NoError(t, err)
+
+		rec := serve(router, http.MethodPost, "/auth/logout", []*http.Cookie{sessionCookie}, http.Header{"Origin": {gatewayURL.String()}})
+		require.Equal(t, http.StatusSeeOther, rec.Code)
+		logoutURL, err := url.Parse(rec.Header().Get("Location"))
+		require.NoError(t, err)
+		idpURL, err := url.Parse(idp.URL)
+		require.NoError(t, err)
+		assert.Equal(t, idpURL.Scheme, logoutURL.Scheme)
+		assert.Equal(t, idpURL.Host, logoutURL.Host)
+		assert.Equal(t, "/logout", logoutURL.Path)
+		assert.Equal(t, sess.GetIdToken(), logoutURL.Query().Get("id_token_hint"))
+		assert.Equal(t, "https://gateway.example.com/auth/signed-out", logoutURL.Query().Get("post_logout_redirect_uri"))
+		assert.Equal(t, "client", logoutURL.Query().Get("client_id"))
+
+		_, err = svc.AuthenticateRequest(t.Context(), req)
+		assert.Equal(t, codes.Unauthenticated, status.Code(err))
+	})
+
+	t.Run("logout without an end session endpoint redirects to signed-out", func(t *testing.T) {
+		svc := newEnabledService(t, newFakeIdP(t))
+		router := newRouter(t, svc)
+		sessionCookie := signIn(t, router, "/")
+
+		rec := serve(router, http.MethodPost, "/auth/logout", []*http.Cookie{sessionCookie}, http.Header{"Origin": {gatewayURL.String()}})
+		require.Equal(t, http.StatusSeeOther, rec.Code)
+		assert.Equal(t, "https://gateway.example.com/auth/signed-out", rec.Header().Get("Location"))
+		assert.Equal(t, -1, cookiesByName(rec)[sessionCookieName].MaxAge)
+	})
+
+	t.Run("logout with an unparseable end session endpoint redirects to signed-out", func(t *testing.T) {
+		svc := newEnabledService(t, newFakeIdPWithEndSession(t, "/%zz"))
+		router := newRouter(t, svc)
+		sessionCookie := signIn(t, router, "/")
+
+		rec := serve(router, http.MethodPost, "/auth/logout", []*http.Cookie{sessionCookie}, http.Header{"Origin": {gatewayURL.String()}})
+		require.Equal(t, http.StatusSeeOther, rec.Code)
+		assert.Equal(t, "https://gateway.example.com/auth/signed-out", rec.Header().Get("Location"))
 	})
 
 	t.Run("no cookie is unauthenticated", func(t *testing.T) {
@@ -305,6 +365,10 @@ func TestAuthServiceDisabled(t *testing.T) {
 
 	rec = serve(router, http.MethodGet, "/auth/login", nil, nil)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
+
+	rec = serve(router, http.MethodPost, "/auth/logout", nil, nil)
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Equal(t, "https://gateway.example.com/auth/signed-out", rec.Header().Get("Location"))
 }
 
 func TestAuthServiceStart(t *testing.T) {

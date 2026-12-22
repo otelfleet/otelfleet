@@ -225,17 +225,28 @@ func (a *AuthService) me(w http.ResponseWriter, r *http.Request) {
 
 func (a *AuthService) logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	signedOut := a.gateway.JoinPath("/auth/signed-out").String()
 	if a.cfg == nil {
-		w.WriteHeader(http.StatusNoContent)
+		http.Redirect(w, r, signedOut, http.StatusSeeOther)
 		return
 	}
-	if a.party.Load() == nil {
+	party := a.party.Load()
+	if party == nil {
 		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
 		return
 	}
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil {
 		http.Error(w, "login required", http.StatusUnauthorized)
+		return
+	}
+	sess, err := a.sessions.Lookup(r.Context(), cookie.Value)
+	if errors.Is(err, session.ErrNoSession) {
+		http.Error(w, "login required", http.StatusUnauthorized)
+		return
+	}
+	if err != nil {
+		http.Error(w, "could not load session", http.StatusInternalServerError)
 		return
 	}
 	if err := a.sessions.Delete(r.Context(), cookie.Value); err != nil {
@@ -245,5 +256,23 @@ func (a *AuthService) logout(w http.ResponseWriter, r *http.Request) {
 	cleared := hostCookie(sessionCookieName, "")
 	cleared.MaxAge = -1
 	http.SetCookie(w, cleared)
-	w.WriteHeader(http.StatusNoContent)
+
+	location := signedOut
+	if endSession, ok := endSessionURL(*party, sess.GetIdToken(), signedOut); ok {
+		location = endSession
+	}
+	http.Redirect(w, r, location, http.StatusSeeOther)
+}
+
+func endSessionURL(party rp.RelyingParty, idToken, postLogoutRedirect string) (string, bool) {
+	endpoint, err := url.Parse(party.GetEndSessionEndpoint())
+	if err != nil || endpoint.String() == "" {
+		return "", false
+	}
+	query := endpoint.Query()
+	query.Set("id_token_hint", idToken)
+	query.Set("post_logout_redirect_uri", postLogoutRedirect)
+	query.Set("client_id", party.OAuthConfig().ClientID)
+	endpoint.RawQuery = query.Encode()
+	return endpoint.String(), true
 }
