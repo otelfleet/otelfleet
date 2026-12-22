@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"os/signal"
 	"syscall"
@@ -55,9 +56,10 @@ func BuildRootCommand() *cobra.Command {
 			}
 
 			var node *tailnet.Node
+			var listen tailnetListenFunc
 			if cfg.Tailscale != nil {
 				var err error
-				node, err = joinTailnet(cmd.Context(), serverLogger, cfg)
+				node, listen, err = joinTailnet(cmd.Context(), serverLogger, cfg)
 				if err != nil {
 					logger.With("err", err).Error("failed to join tailnet")
 					os.Exit(1)
@@ -89,7 +91,7 @@ func BuildRootCommand() *cobra.Command {
 			}
 
 			if node != nil {
-				forwarders, err := exposeOnTailnet(node, cfg, serverLogger)
+				forwarders, err := exposeOnTailnet(listen, cfg, serverLogger)
 				if err != nil {
 					logger.With("err", err).Error("failed to expose gateway on the tailnet")
 					os.Exit(1)
@@ -108,38 +110,45 @@ func BuildRootCommand() *cobra.Command {
 	return cmd
 }
 
-func joinTailnet(ctx context.Context, logger *slog.Logger, cfg *config.Config) (*tailnet.Node, error) {
+type tailnetListenFunc func(port string, nextProtos []string) (net.Listener, error)
+
+func joinTailnet(ctx context.Context, logger *slog.Logger, cfg *config.Config) (*tailnet.Node, tailnetListenFunc, error) {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	node, err := tailnet.Up(ctx, logger)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if cfg.Certificates == nil {
 		if err := node.AwaitHTTPS(ctx); err != nil {
 			node.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		cfg.SetTailnetHost(node.DNSName())
-		return node, nil
+		return node, node.ListenTLS, nil
 	}
 
-	ip := node.IPv4()
-	cfg.SetTailnetHost(ip.String())
-	covered, err := tailnet.CertCovers(cfg.Certificates.Server.CertFile, ip)
+	cfg.SetTailnetHost(node.IPv4().String())
+	warnIfCertificateUncovered(logger, cfg.Certificates.Server.CertFile, node.IPv4())
+	return node, func(port string, _ []string) (net.Listener, error) { return node.Listen(port) }, nil
+}
+
+func warnIfCertificateUncovered(logger *slog.Logger, certFile string, ip netip.Addr) {
+	covered, err := tailnet.CertCovers(certFile, ip)
 	if err != nil {
 		logger.With("err", err).Warn("failed to check whether the server certificate covers the tailnet address")
-	} else if !covered {
+		return
+	}
+	if !covered {
 		logger.With(
 			"ip", ip.String(),
 			"hint", "add the address as an IP SAN to certs.server.cert_file, or set gateway_advertise_addr to a name the certificate covers",
 		).Warn("server certificate does not cover the tailnet address; collectors connecting over the tailnet will fail verification")
 	}
-	return node, nil
 }
 
-func exposeOnTailnet(node *tailnet.Node, cfg *config.Config, logger *slog.Logger) ([]*tailnet.Forwarder, error) {
+func exposeOnTailnet(listen tailnetListenFunc, cfg *config.Config, logger *slog.Logger) ([]*tailnet.Forwarder, error) {
 	var forwarders []*tailnet.Forwarder
 	for _, p := range []struct {
 		listenAddr string
@@ -154,12 +163,7 @@ func exposeOnTailnet(node *tailnet.Node, cfg *config.Config, logger *slog.Logger
 			closeForwarders(forwarders)
 			return nil, fmt.Errorf("parsing listen address %q: %w", p.listenAddr, err)
 		}
-		var ln net.Listener
-		if cfg.Certificates == nil {
-			ln, err = node.ListenTLS(port, p.nextProtos)
-		} else {
-			ln, err = node.Listen(port)
-		}
+		ln, err := listen(port, p.nextProtos)
 		if err != nil {
 			closeForwarders(forwarders)
 			return nil, fmt.Errorf("listening on tailnet port %s: %w", port, err)
