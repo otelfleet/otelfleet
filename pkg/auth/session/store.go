@@ -13,6 +13,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -28,6 +29,7 @@ func NewStore(users object.KeyValue[*v1alpha1.User], sessions object.KeyValue[*v
 }
 
 func (s *Store) Create(ctx context.Context, user *v1alpha1.User, idToken string, expiresAt time.Time) (string, error) {
+	user = proto.CloneOf(user)
 	user.Id = userID(user.GetIssuer(), user.GetSubject())
 	if err := s.users.Put(ctx, user.GetId(), user); err != nil {
 		return "", fmt.Errorf("saving user: %w", err)

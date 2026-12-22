@@ -70,6 +70,14 @@ func TestStore(t *testing.T) {
 		assert.ErrorIs(t, err, session.ErrNoSession)
 	})
 
+	t.Run("create leaves the argument unchanged", func(t *testing.T) {
+		store, _ := newTestStore(t)
+		user := fooUser("foo")
+		_, err := store.Create(t.Context(), user, "id-token", future)
+		require.NoError(t, err)
+		assert.Empty(t, user.GetId())
+	})
+
 	t.Run("delete", func(t *testing.T) {
 		store, _ := newTestStore(t)
 		token, err := store.Create(t.Context(), fooUser("foo"), "id-token", future)
