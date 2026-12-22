@@ -1,0 +1,12 @@
+syntax = "proto3";
+package auth.v1alpha1;
+
+option go_package = "github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1";
+
+import "google/protobuf/timestamp.proto";
+
+message Session {
+  string                    user_id    = 1;
+  string                    id_token   = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}

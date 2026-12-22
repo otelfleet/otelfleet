@@ -227,7 +227,7 @@ func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory, opts ..
 	f.httpInstrumentation = otelfleet_svc.NewHTTPInstrumentation(srv.HTTP, l, tracers, f.connectOpts...)
 	f.grpcInstrumentation = otelfleet_svc.NewGRPCInstrumentation(srv.GRPC, tracers)
 	browserAuth := authenticator.Func(func(ctx context.Context, r *http.Request) (authenticator.Connection, error) {
-		if f.cfg.Oauth == nil {
+		if f.cfg.Auth == nil {
 			return authenticator.Connection{Method: authenticator.AuthMethodNone}, nil
 		}
 		if f.browserAuthenticator == nil {

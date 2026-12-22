@@ -2,46 +2,82 @@ package authorization
 
 import (
 	"context"
-	"crypto/subtle"
+	"crypto/rand"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/grafana/dskit/services"
+	"github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
-	"github.com/otelfleet/otelfleet/pkg/auth/oidc"
+	"github.com/otelfleet/otelfleet/pkg/auth/session"
+	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
 	otelfleetsvc "github.com/otelfleet/otelfleet/pkg/services"
+	"github.com/zitadel/oidc/v3/pkg/client/rp"
+	httphelper "github.com/zitadel/oidc/v3/pkg/http"
+	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"golang.org/x/oauth2"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
-type loginTransaction struct {
-	binding  string
-	nonce    string
-	verifier string
-	returnTo string
-	expires  time.Time
-}
+const (
+	sessionCookieName  = "__Host-otelfleet-session"
+	returnToCookieName = "__Host-otelfleet-return-to"
+	maxSessionLifetime = 8 * time.Hour
+	loginCookieMaxAge  = 10 * time.Minute
+)
 
 type AuthService struct {
 	services.Service
-	p            *oidc.Provider
-	mu           sync.Mutex
-	transactions map[string]loginTransaction
+	gateway  *url.URL
+	cfg      *config.AuthConfig
+	sessions *session.Store
+	party    atomic.Pointer[rp.RelyingParty]
 }
 
-func NewAuthService(p *oidc.Provider) *AuthService {
-	a := &AuthService{p: p, transactions: make(map[string]loginTransaction)}
-	a.Service = services.NewBasicService(nil, a.running, nil)
+func NewAuthService(gateway *url.URL, cfg *config.AuthConfig, sessions *session.Store) *AuthService {
+	a := &AuthService{gateway: gateway, cfg: cfg, sessions: sessions}
+	a.Service = services.NewBasicService(a.starting, a.running, nil)
 	return a
+}
+
+func (a *AuthService) starting(ctx context.Context) error {
+	if a.cfg == nil {
+		return nil
+	}
+	party, err := newRelyingParty(ctx, a.cfg, a.gateway.JoinPath("/auth/callback").String())
+	if err != nil {
+		return err
+	}
+	a.party.Store(&party)
+	return nil
 }
 
 func (a *AuthService) running(ctx context.Context) error {
 	<-ctx.Done()
 	return nil
+}
+
+func newRelyingParty(ctx context.Context, cfg *config.AuthConfig, callbackURL string) (rp.RelyingParty, error) {
+	hashKey := make([]byte, 32)
+	encryptKey := make([]byte, 32)
+	if _, err := rand.Read(hashKey); err != nil {
+		return nil, fmt.Errorf("generating cookie hash key: %w", err)
+	}
+	if _, err := rand.Read(encryptKey); err != nil {
+		return nil, fmt.Errorf("generating cookie encryption key: %w", err)
+	}
+	return rp.NewRelyingPartyOIDC(
+		ctx, cfg.IdPIssuer, cfg.IdPClientID, cfg.IdPClientSecret, callbackURL, cfg.IdPScopes,
+		rp.WithPKCE(httphelper.NewCookieHandler(hashKey, encryptKey)),
+	)
 }
 
 func (a *AuthService) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
@@ -57,10 +93,38 @@ func (a *AuthService) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
 }
 
 func (a *AuthService) AuthenticateRequest(ctx context.Context, r *http.Request) (authenticator.Connection, error) {
-	if a.p == nil {
+	if a.cfg == nil {
 		return authenticator.Connection{Method: authenticator.AuthMethodNone}, nil
 	}
-	return a.p.AuthenticateRequest(ctx, r)
+	if a.party.Load() == nil {
+		return authenticator.Connection{}, status.Error(codes.Unavailable, "authentication is not ready")
+	}
+	sess, err := a.lookup(ctx, r)
+	if err != nil {
+		return authenticator.Connection{}, err
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		origin, err := url.Parse(r.Header.Get("Origin"))
+		if err != nil || origin.Scheme != a.gateway.Scheme || origin.Host != a.gateway.Host {
+			return authenticator.Connection{}, status.Error(codes.PermissionDenied, "invalid request origin")
+		}
+	}
+	return authenticator.Connection{PrincipalID: sess.GetUserId(), Method: authenticator.AuthMethodSession}, nil
+}
+
+func (a *AuthService) lookup(ctx context.Context, r *http.Request) (*v1alpha1.Session, error) {
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		return nil, status.Error(codes.Unauthenticated, "login required")
+	}
+	sess, err := a.sessions.Lookup(ctx, cookie.Value)
+	if errors.Is(err, session.ErrNoSession) {
+		return nil, status.Error(codes.Unauthenticated, "login required")
+	}
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not load session")
+	}
+	return sess, nil
 }
 
 func returnPath(value string) string {
@@ -71,110 +135,115 @@ func returnPath(value string) string {
 	return u.String()
 }
 
-func transactionCookie(state, binding string) *http.Cookie {
-	return &http.Cookie{Name: "__Host-otelfleet-login-" + state, Value: binding, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 600}
+func hostCookie(name, value string) *http.Cookie {
+	return &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
 }
 
 func (a *AuthService) login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if a.p == nil {
+	if a.cfg == nil {
 		http.Error(w, "OIDC is disabled", http.StatusNotFound)
 		return
 	}
-	state := oauth2.GenerateVerifier()
-	transaction := loginTransaction{
-		binding: oauth2.GenerateVerifier(), nonce: oauth2.GenerateVerifier(), verifier: oauth2.GenerateVerifier(),
-		returnTo: returnPath(r.URL.Query().Get("return_to")), expires: time.Now().Add(10 * time.Minute),
-	}
-	a.mu.Lock()
-	for key, pending := range a.transactions {
-		if !pending.expires.After(time.Now()) {
-			delete(a.transactions, key)
-		}
-	}
-	if len(a.transactions) >= 1024 {
-		a.mu.Unlock()
-		http.Error(w, "too many pending logins", http.StatusServiceUnavailable)
+	party := a.party.Load()
+	if party == nil {
+		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
 		return
 	}
-	a.transactions[state] = transaction
-	a.mu.Unlock()
-	http.SetCookie(w, transactionCookie(state, transaction.binding))
-	if err := a.p.SignIn(r.Context(), w, r, state, transaction.nonce, transaction.verifier); err != nil {
-		http.Error(w, "could not start login", http.StatusInternalServerError)
-	}
+	returnTo := hostCookie(returnToCookieName, returnPath(r.URL.Query().Get("return_to")))
+	returnTo.MaxAge = int(loginCookieMaxAge.Seconds())
+	http.SetCookie(w, returnTo)
+	rp.AuthURLHandler(oauth2.GenerateVerifier, *party)(w, r)
 }
 
 func (a *AuthService) callback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	if a.p == nil {
+	if a.cfg == nil {
 		http.Error(w, "OIDC is disabled", http.StatusNotFound)
 		return
 	}
-	state := r.URL.Query().Get("state")
-	cookie, err := r.Cookie("__Host-otelfleet-login-" + state)
-	if err != nil {
-		http.Error(w, "invalid login transaction", http.StatusBadRequest)
+	party := a.party.Load()
+	if party == nil {
+		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
 		return
 	}
-	a.mu.Lock()
-	transaction, ok := a.transactions[state]
-	valid := ok && transaction.expires.After(time.Now()) && subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(transaction.binding)) == 1
-	if valid {
-		delete(a.transactions, state)
+	rp.CodeExchangeHandler(rp.CodeExchangeCallback[*oidc.IDTokenClaims](a.createSession), *party)(w, r)
+}
+
+func (a *AuthService) createSession(w http.ResponseWriter, r *http.Request, tokens *oidc.Tokens[*oidc.IDTokenClaims], _ string, _ rp.RelyingParty) {
+	claims := tokens.IDTokenClaims
+	expiry := time.Now().Add(maxSessionLifetime)
+	if idExpiry := claims.Expiration.AsTime(); idExpiry.Before(expiry) {
+		expiry = idExpiry
 	}
-	a.mu.Unlock()
-	if !valid {
-		http.Error(w, "invalid login transaction", http.StatusBadRequest)
-		return
-	}
-	expired := transactionCookie(state, "")
-	expired.MaxAge = -1
-	http.SetCookie(w, expired)
-	code := r.URL.Query().Get("code")
-	if r.URL.Query().Get("error") != "" || code == "" {
-		http.Error(w, "login was not completed", http.StatusBadRequest)
-		return
-	}
-	user, err := a.p.Authenticate(r.Context(), code, transaction.verifier, transaction.nonce)
-	if err != nil {
-		logutil.FromContext(r.Context()).With("err", err).Error("authentication failed")
-		http.Error(w, "authentication failed", http.StatusUnauthorized)
-		return
-	}
-	session, err := a.p.CreateSession(r.Context(), user)
+	user := &v1alpha1.User{Issuer: claims.Issuer, Subject: claims.Subject, Name: claims.Name, Email: claims.Email}
+	token, err := a.sessions.Create(r.Context(), user, tokens.IDToken, expiry)
 	if err != nil {
 		logutil.FromContext(r.Context()).With("err", err).Error("could not save session")
 		http.Error(w, "could not save session", http.StatusInternalServerError)
 		return
 	}
-	http.SetCookie(w, session)
-	http.Redirect(w, r, transaction.returnTo, http.StatusSeeOther)
+	cookie := hostCookie(sessionCookieName, token)
+	cookie.Expires = expiry
+	http.SetCookie(w, cookie)
+
+	returnTo := "/"
+	if c, err := r.Cookie(returnToCookieName); err == nil {
+		returnTo = returnPath(c.Value)
+	}
+	cleared := hostCookie(returnToCookieName, "")
+	cleared.MaxAge = -1
+	http.SetCookie(w, cleared)
+	http.Redirect(w, r, returnTo, http.StatusSeeOther)
 }
 
 func (a *AuthService) me(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	if a.p == nil {
+	if a.cfg == nil {
 		_ = json.NewEncoder(w).Encode(map[string]any{"enabled": false})
 		return
 	}
-	user, err := a.p.SessionUser(r.Context(), r)
+	if a.party.Load() == nil {
+		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
+		return
+	}
+	sess, err := a.lookup(r.Context(), r)
 	if err != nil {
 		http.Error(w, "login required", http.StatusUnauthorized)
 		return
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"enabled": true, "id": user.Id, "name": user.Name, "email": user.Email})
+	user, err := a.sessions.User(r.Context(), sess.GetUserId())
+	if err != nil {
+		logutil.FromContext(r.Context()).With("err", err).Error("could not load session user")
+		http.Error(w, "could not load user", http.StatusInternalServerError)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"enabled": true, "id": user.GetId(), "name": user.GetName(), "email": user.GetEmail()})
 }
 
 func (a *AuthService) logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if a.p != nil {
-		if err := a.p.SignOut(w, r); err != nil {
-			http.Error(w, "could not end session", http.StatusInternalServerError)
-			return
-		}
+	if a.cfg == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
 	}
+	if a.party.Load() == nil {
+		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
+		return
+	}
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		http.Error(w, "login required", http.StatusUnauthorized)
+		return
+	}
+	if err := a.sessions.Delete(r.Context(), cookie.Value); err != nil {
+		http.Error(w, "could not end session", http.StatusInternalServerError)
+		return
+	}
+	cleared := hostCookie(sessionCookieName, "")
+	cleared.MaxAge = -1
+	http.SetCookie(w, cleared)
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -13,7 +13,7 @@ import (
 	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
 	eventv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
-	"github.com/otelfleet/otelfleet/pkg/auth/oidc"
+	"github.com/otelfleet/otelfleet/pkg/auth/session"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	"github.com/otelfleet/otelfleet/pkg/plugin"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
@@ -105,15 +105,11 @@ func (o *OtelFleet) setupModuleManager() error {
 	})
 
 	o.RegisterModule(su.Authenticate, func() (services.Service, error) {
-		var p *oidc.Provider
-		var err error
-		if o.cfg.Oauth != nil {
-			p, err = oidc.NewProvider(context.TODO(), o.cfg.Oauth, object.NewKeyValueAdapter[*authv1alpha1.User](o.store.Schema()))
-		}
-		if err != nil {
-			return nil, err
-		}
-		authSvc := authorization.NewAuthService(p)
+		sessions := session.NewStore(
+			object.NewKeyValueAdapter[*authv1alpha1.User](o.store.Schema()),
+			object.NewKeyValueAdapter[*authv1alpha1.Session](o.store.Schema()),
+		)
+		authSvc := authorization.NewAuthService(o.cfg.GatewayURL(), o.cfg.Auth, sessions)
 		o.browserAuthenticator = authSvc
 		return authSvc, nil
 	})
