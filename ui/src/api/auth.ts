@@ -11,6 +11,11 @@ export async function logout() {
     method: 'POST',
     credentials: 'include',
   });
-  if (!response.ok && response.status !== 401) throw new Error('Could not sign out');
-  window.location.assign(new URL("/auth/signed-out", apiBaseUrl).toString());
+  if (response.status === 401) {
+    window.location.assign(new URL('/auth/signed-out', apiBaseUrl).toString());
+    return;
+  }
+  if (!response.ok) throw new Error('Could not sign out');
+  const { logout_url } = await response.json();
+  window.location.assign(logout_url);
 }
