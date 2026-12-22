@@ -321,6 +321,27 @@ func TestAuthServiceSession(t *testing.T) {
 		assert.Equal(t, codes.Unauthenticated, status.Code(err))
 	})
 
+	t.Run("logout without an end session endpoint redirects to signed-out", func(t *testing.T) {
+		svc := newEnabledService(t, newFakeIdP(t))
+		router := newRouter(t, svc)
+		sessionCookie := signIn(t, router, "/")
+
+		rec := serve(router, http.MethodPost, "/auth/logout", []*http.Cookie{sessionCookie}, http.Header{"Origin": {gatewayURL.String()}})
+		require.Equal(t, http.StatusSeeOther, rec.Code)
+		assert.Equal(t, "https://gateway.example.com/auth/signed-out", rec.Header().Get("Location"))
+		assert.Equal(t, -1, cookiesByName(rec)[sessionCookieName].MaxAge)
+	})
+
+	t.Run("logout with an unparseable end session endpoint redirects to signed-out", func(t *testing.T) {
+		svc := newEnabledService(t, newFakeIdPWithEndSession(t, "/%zz"))
+		router := newRouter(t, svc)
+		sessionCookie := signIn(t, router, "/")
+
+		rec := serve(router, http.MethodPost, "/auth/logout", []*http.Cookie{sessionCookie}, http.Header{"Origin": {gatewayURL.String()}})
+		require.Equal(t, http.StatusSeeOther, rec.Code)
+		assert.Equal(t, "https://gateway.example.com/auth/signed-out", rec.Header().Get("Location"))
+	})
+
 	t.Run("no cookie is unauthenticated", func(t *testing.T) {
 		svc := newEnabledService(t, idp)
 		_, err := svc.AuthenticateRequest(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil))
@@ -344,6 +365,10 @@ func TestAuthServiceDisabled(t *testing.T) {
 
 	rec = serve(router, http.MethodGet, "/auth/login", nil, nil)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
+
+	rec = serve(router, http.MethodPost, "/auth/logout", nil, nil)
+	require.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Equal(t, "https://gateway.example.com/auth/signed-out", rec.Header().Get("Location"))
 }
 
 func TestAuthServiceStart(t *testing.T) {
