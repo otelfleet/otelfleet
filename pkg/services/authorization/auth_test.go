@@ -41,13 +41,14 @@ func (noopTracers) Provider(serviceutil.Module) trace.TracerProvider {
 type fakeIdP struct {
 	*httptest.Server
 	key *rsa.PrivateKey
+	ttl time.Duration
 }
 
 func newFakeIdP(t *testing.T) *fakeIdP {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	idp := &fakeIdP{key: key}
+	idp := &fakeIdP{key: key, ttl: time.Hour}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -88,7 +89,7 @@ func (i *fakeIdP) idToken(t *testing.T) string {
 		"sub":   "foo",
 		"aud":   []string{"client"},
 		"iat":   time.Now().Unix(),
-		"exp":   time.Now().Add(time.Hour).Unix(),
+		"exp":   time.Now().Add(i.ttl).Unix(),
 		"name":  "Foo Bar",
 		"email": "foo@example.com",
 	})
@@ -204,6 +205,18 @@ func TestAuthServiceLogin(t *testing.T) {
 		rec := serve(router, http.MethodGet, "/auth/callback?"+query, cookies, nil)
 		assert.Equal(t, http.StatusSeeOther, rec.Code)
 		assert.Equal(t, "/", rec.Header().Get("Location"))
+	})
+
+	t.Run("expired identity is rejected", func(t *testing.T) {
+		expired := newFakeIdP(t)
+		expired.ttl = 0
+		router := newRouter(t, newEnabledService(t, expired))
+		query, cookies := login(t, router, "/")
+
+		rec := serve(router, http.MethodGet, "/auth/callback?"+query, cookies, nil)
+		assert.GreaterOrEqual(t, rec.Code, http.StatusBadRequest)
+		assert.Contains(t, rec.Body.String(), "token has expired")
+		assert.Nil(t, cookiesByName(rec)[sessionCookieName])
 	})
 
 	t.Run("mismatched state is rejected", func(t *testing.T) {

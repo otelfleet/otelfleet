@@ -150,10 +150,6 @@ func (a *AuthService) createSession(w http.ResponseWriter, r *http.Request, toke
 	if idExpiry := claims.Expiration.AsTime(); idExpiry.Before(expiry) {
 		expiry = idExpiry
 	}
-	if !expiry.After(time.Now()) {
-		http.Error(w, "identity has expired", http.StatusUnauthorized)
-		return
-	}
 	user := &v1alpha1.User{Issuer: claims.Issuer, Subject: claims.Subject, Name: claims.Name, Email: claims.Email}
 	token, err := a.sessions.Create(r.Context(), user, tokens.IDToken, expiry)
 	if err != nil {
