@@ -99,7 +99,7 @@ func (a *AuthService) AuthenticateRequest(ctx context.Context, r *http.Request) 
 	if a.party.Load() == nil {
 		return authenticator.Connection{}, status.Error(codes.Unavailable, "authentication is not ready")
 	}
-	sess, err := a.lookup(ctx, r)
+	sess, _, err := a.lookup(ctx, r)
 	if err != nil {
 		return authenticator.Connection{}, err
 	}
@@ -112,19 +112,19 @@ func (a *AuthService) AuthenticateRequest(ctx context.Context, r *http.Request) 
 	return authenticator.Connection{PrincipalID: sess.GetUserId(), Method: authenticator.AuthMethodSession}, nil
 }
 
-func (a *AuthService) lookup(ctx context.Context, r *http.Request) (*v1alpha1.Session, error) {
+func (a *AuthService) lookup(ctx context.Context, r *http.Request) (*v1alpha1.Session, string, error) {
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil {
-		return nil, status.Error(codes.Unauthenticated, "login required")
+		return nil, "", status.Error(codes.Unauthenticated, "login required")
 	}
 	sess, err := a.sessions.Lookup(ctx, cookie.Value)
 	if errors.Is(err, session.ErrNoSession) {
-		return nil, status.Error(codes.Unauthenticated, "login required")
+		return nil, "", status.Error(codes.Unauthenticated, "login required")
 	}
 	if err != nil {
-		return nil, status.Error(codes.Internal, "could not load session")
+		return nil, "", status.Error(codes.Internal, "could not load session")
 	}
-	return sess, nil
+	return sess, cookie.Value, nil
 }
 
 func returnPath(value string) string {
@@ -209,7 +209,7 @@ func (a *AuthService) me(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
 		return
 	}
-	sess, err := a.lookup(r.Context(), r)
+	sess, _, err := a.lookup(r.Context(), r)
 	if err != nil {
 		http.Error(w, "login required", http.StatusUnauthorized)
 		return
@@ -235,17 +235,12 @@ func (a *AuthService) logout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
 		return
 	}
-	sess, err := a.lookup(r.Context(), r)
+	sess, token, err := a.lookup(r.Context(), r)
 	if err != nil {
 		http.Error(w, "login required", http.StatusUnauthorized)
 		return
 	}
-	cookie, err := r.Cookie(sessionCookieName)
-	if err != nil {
-		http.Error(w, "login required", http.StatusUnauthorized)
-		return
-	}
-	if err := a.sessions.Delete(r.Context(), cookie.Value); err != nil {
+	if err := a.sessions.Delete(r.Context(), token); err != nil {
 		http.Error(w, "could not end session", http.StatusInternalServerError)
 		return
 	}

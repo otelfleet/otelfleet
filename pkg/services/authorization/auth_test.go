@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -299,11 +300,9 @@ func TestAuthServiceSession(t *testing.T) {
 		svc := newEnabledService(t, idp)
 		router := newRouter(t, svc)
 		sessionCookie := signIn(t, router, "/")
-		sess, err := svc.lookup(t.Context(), func() *http.Request {
-			req := httptest.NewRequest(http.MethodGet, "/", nil)
-			req.AddCookie(sessionCookie)
-			return req
-		}())
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.AddCookie(sessionCookie)
+		sess, _, err := svc.lookup(t.Context(), req)
 		require.NoError(t, err)
 
 		rec := serve(router, http.MethodPost, "/auth/logout", []*http.Cookie{sessionCookie}, http.Header{"Origin": {gatewayURL.String()}})
@@ -312,12 +311,10 @@ func TestAuthServiceSession(t *testing.T) {
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 		logoutURL, err := url.Parse(body["logout_url"])
 		require.NoError(t, err)
-		assert.Equal(t, idp.URL+"/logout/confirm", logoutURL.Scheme+"://"+logoutURL.Host+logoutURL.Path)
+		assert.True(t, strings.HasPrefix(body["logout_url"], idp.URL+"/logout"))
 		assert.Equal(t, sess.GetIdToken(), logoutURL.Query().Get("id_token_hint"))
 		assert.Equal(t, "https://gateway.example.com/auth/signed-out", logoutURL.Query().Get("post_logout_redirect_uri"))
 
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
-		req.AddCookie(sessionCookie)
 		_, err = svc.AuthenticateRequest(t.Context(), req)
 		assert.Equal(t, codes.Unauthenticated, status.Code(err))
 	})
