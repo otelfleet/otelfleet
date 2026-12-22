@@ -9,11 +9,9 @@ import (
 	"github.com/grafana/dskit/middleware"
 	"github.com/grafana/dskit/modules"
 	"github.com/grafana/dskit/services"
-	authv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
 	eventv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
-	"github.com/otelfleet/otelfleet/pkg/auth/oidc"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	"github.com/otelfleet/otelfleet/pkg/plugin"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
@@ -105,15 +103,7 @@ func (o *OtelFleet) setupModuleManager() error {
 	})
 
 	o.RegisterModule(su.Authenticate, func() (services.Service, error) {
-		var p *oidc.Provider
-		var err error
-		if o.cfg.Oauth != nil {
-			p, err = oidc.NewProvider(context.TODO(), o.cfg.Oauth, object.NewKeyValueAdapter[*authv1alpha1.User](o.store.Schema()))
-		}
-		if err != nil {
-			return nil, err
-		}
-		authSvc := authorization.NewAuthService(p)
+		authSvc := authorization.NewAuthService()
 		o.browserAuthenticator = authSvc
 		return authSvc, nil
 	})
