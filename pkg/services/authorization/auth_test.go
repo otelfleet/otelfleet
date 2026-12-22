@@ -45,14 +45,19 @@ type fakeIdP struct {
 	key *rsa.PrivateKey
 	ttl time.Duration
 
-	endSession bool
+	endSessionPath string
 }
 
 func newFakeIdP(t *testing.T) *fakeIdP {
 	t.Helper()
+	return newFakeIdPWithEndSession(t, "")
+}
+
+func newFakeIdPWithEndSession(t *testing.T, endSessionPath string) *fakeIdP {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	idp := &fakeIdP{key: key, ttl: time.Hour}
+	idp := &fakeIdP{key: key, ttl: time.Hour, endSessionPath: endSessionPath}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		doc := map[string]any{
@@ -62,8 +67,8 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 			"jwks_uri":                              idp.URL + "/jwks",
 			"id_token_signing_alg_values_supported": []string{"RS256"},
 		}
-		if idp.endSession {
-			doc["end_session_endpoint"] = idp.URL + "/logout"
+		if idp.endSessionPath != "" {
+			doc["end_session_endpoint"] = idp.URL + idp.endSessionPath
 		}
 		_ = json.NewEncoder(w).Encode(doc)
 	})
@@ -290,21 +295,24 @@ func TestAuthServiceSession(t *testing.T) {
 	})
 
 	t.Run("logout redirects through the idp end session endpoint", func(t *testing.T) {
-		idp := newFakeIdP(t)
-		idp.endSession = true
+		idp := newFakeIdPWithEndSession(t, "/logout")
 		svc := newEnabledService(t, idp)
 		router := newRouter(t, svc)
 		sessionCookie := signIn(t, router, "/")
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		req.AddCookie(sessionCookie)
-		sess, _, err := svc.lookup(t.Context(), req)
+		sess, err := svc.lookup(t.Context(), req)
 		require.NoError(t, err)
 
 		rec := serve(router, http.MethodPost, "/auth/logout", []*http.Cookie{sessionCookie}, http.Header{"Origin": {gatewayURL.String()}})
 		require.Equal(t, http.StatusSeeOther, rec.Code)
 		logoutURL, err := url.Parse(rec.Header().Get("Location"))
 		require.NoError(t, err)
-		assert.Equal(t, idp.URL+"/logout", logoutURL.Scheme+"://"+logoutURL.Host+logoutURL.Path)
+		idpURL, err := url.Parse(idp.URL)
+		require.NoError(t, err)
+		assert.Equal(t, idpURL.Scheme, logoutURL.Scheme)
+		assert.Equal(t, idpURL.Host, logoutURL.Host)
+		assert.Equal(t, "/logout", logoutURL.Path)
 		assert.Equal(t, sess.GetIdToken(), logoutURL.Query().Get("id_token_hint"))
 		assert.Equal(t, "https://gateway.example.com/auth/signed-out", logoutURL.Query().Get("post_logout_redirect_uri"))
 		assert.Equal(t, "client", logoutURL.Query().Get("client_id"))
