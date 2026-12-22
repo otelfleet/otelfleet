@@ -227,8 +227,10 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 	scheme := "http"
 	var tlsCertificate *protobufs.TLSCertificate
 	var connSettings *protobufs.TLSConnectionSettings
-	if s.credentials != nil {
+	if s.credentials != nil || s.otlpConfig.AdvertiseTLS {
 		scheme = "https"
+	}
+	if s.credentials != nil {
 		credential, err := s.credentials.Get(ctx, *s.instanceUID)
 		if grpcutil.IsErrorNotFound(err) {
 			credential, err = s.credentials.Issue(ctx, *s.instanceUID)
