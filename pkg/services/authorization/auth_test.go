@@ -44,6 +44,8 @@ type fakeIdP struct {
 	*httptest.Server
 	key *rsa.PrivateKey
 	ttl time.Duration
+
+	endSession bool
 }
 
 func newFakeIdP(t *testing.T) *fakeIdP {
@@ -53,13 +55,21 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 	idp := &fakeIdP{key: key, ttl: time.Hour}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		doc := map[string]any{
 			"issuer":                                idp.URL,
 			"authorization_endpoint":                idp.URL + "/authorize",
 			"token_endpoint":                        idp.URL + "/token",
 			"jwks_uri":                              idp.URL + "/jwks",
 			"id_token_signing_alg_values_supported": []string{"RS256"},
-		})
+		}
+		if idp.endSession {
+			doc["end_session_endpoint"] = idp.URL + "/logout"
+		}
+		_ = json.NewEncoder(w).Encode(doc)
+	})
+	mux.HandleFunc("/logout", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		http.Redirect(w, r, idp.URL+"/logout/confirm?"+r.Form.Encode(), http.StatusFound)
 	})
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
@@ -274,12 +284,42 @@ func TestAuthServiceSession(t *testing.T) {
 		assert.Equal(t, codes.PermissionDenied, status.Code(err))
 
 		rec = serve(router, http.MethodPost, "/auth/logout", cookies, http.Header{"Origin": {gatewayURL.String()}})
-		assert.Equal(t, http.StatusNoContent, rec.Code)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.JSONEq(t, `{"logout_url": "https://gateway.example.com/auth/signed-out"}`, rec.Body.String())
 
 		_, err = svc.AuthenticateRequest(t.Context(), req)
 		assert.Equal(t, codes.Unauthenticated, status.Code(err))
 		rec = serve(router, http.MethodGet, "/auth/me", cookies, nil)
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	})
+
+	t.Run("logout redirects through the idp end session endpoint", func(t *testing.T) {
+		idp := newFakeIdP(t)
+		idp.endSession = true
+		svc := newEnabledService(t, idp)
+		router := newRouter(t, svc)
+		sessionCookie := signIn(t, router, "/")
+		sess, err := svc.lookup(t.Context(), func() *http.Request {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.AddCookie(sessionCookie)
+			return req
+		}())
+		require.NoError(t, err)
+
+		rec := serve(router, http.MethodPost, "/auth/logout", []*http.Cookie{sessionCookie}, http.Header{"Origin": {gatewayURL.String()}})
+		require.Equal(t, http.StatusOK, rec.Code)
+		var body map[string]string
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		logoutURL, err := url.Parse(body["logout_url"])
+		require.NoError(t, err)
+		assert.Equal(t, idp.URL+"/logout/confirm", logoutURL.Scheme+"://"+logoutURL.Host+logoutURL.Path)
+		assert.Equal(t, sess.GetIdToken(), logoutURL.Query().Get("id_token_hint"))
+		assert.Equal(t, "https://gateway.example.com/auth/signed-out", logoutURL.Query().Get("post_logout_redirect_uri"))
+
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.AddCookie(sessionCookie)
+		_, err = svc.AuthenticateRequest(t.Context(), req)
+		assert.Equal(t, codes.Unauthenticated, status.Code(err))
 	})
 
 	t.Run("no cookie is unauthenticated", func(t *testing.T) {

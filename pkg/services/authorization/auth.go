@@ -225,12 +225,19 @@ func (a *AuthService) me(w http.ResponseWriter, r *http.Request) {
 
 func (a *AuthService) logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	signedOut := a.gateway.JoinPath("/auth/signed-out").String()
 	if a.cfg == nil {
-		w.WriteHeader(http.StatusNoContent)
+		writeLogoutURL(w, signedOut)
 		return
 	}
-	if a.party.Load() == nil {
+	party := a.party.Load()
+	if party == nil {
 		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
+		return
+	}
+	sess, err := a.lookup(r.Context(), r)
+	if err != nil {
+		http.Error(w, "login required", http.StatusUnauthorized)
 		return
 	}
 	cookie, err := r.Cookie(sessionCookieName)
@@ -245,5 +252,15 @@ func (a *AuthService) logout(w http.ResponseWriter, r *http.Request) {
 	cleared := hostCookie(sessionCookieName, "")
 	cleared.MaxAge = -1
 	http.SetCookie(w, cleared)
-	w.WriteHeader(http.StatusNoContent)
+
+	logoutURL := signedOut
+	if endSession, err := rp.EndSession(r.Context(), *party, sess.GetIdToken(), signedOut, "", "", nil); err == nil {
+		logoutURL = endSession.String()
+	}
+	writeLogoutURL(w, logoutURL)
+}
+
+func writeLogoutURL(w http.ResponseWriter, logoutURL string) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"logout_url": logoutURL})
 }
