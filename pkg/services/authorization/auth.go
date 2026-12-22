@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/grafana/dskit/services"
@@ -33,7 +34,38 @@ const (
 	loginCookieMaxAge  = 10 * time.Minute
 )
 
-func NewRelyingParty(ctx context.Context, cfg *config.AuthConfig, callbackURL string) (rp.RelyingParty, error) {
+type AuthService struct {
+	services.Service
+	gateway  *url.URL
+	cfg      *config.AuthConfig
+	sessions *session.Store
+	party    atomic.Pointer[rp.RelyingParty]
+}
+
+func NewAuthService(gateway *url.URL, cfg *config.AuthConfig, sessions *session.Store) *AuthService {
+	a := &AuthService{gateway: gateway, cfg: cfg, sessions: sessions}
+	a.Service = services.NewBasicService(a.starting, a.running, nil)
+	return a
+}
+
+func (a *AuthService) starting(ctx context.Context) error {
+	if a.cfg == nil {
+		return nil
+	}
+	party, err := newRelyingParty(ctx, a.cfg, a.gateway.JoinPath("/auth/callback").String())
+	if err != nil {
+		return err
+	}
+	a.party.Store(&party)
+	return nil
+}
+
+func (a *AuthService) running(ctx context.Context) error {
+	<-ctx.Done()
+	return nil
+}
+
+func newRelyingParty(ctx context.Context, cfg *config.AuthConfig, callbackURL string) (rp.RelyingParty, error) {
 	hashKey := make([]byte, 32)
 	encryptKey := make([]byte, 32)
 	if _, err := rand.Read(hashKey); err != nil {
@@ -46,24 +78,6 @@ func NewRelyingParty(ctx context.Context, cfg *config.AuthConfig, callbackURL st
 		ctx, cfg.IdPIssuer, cfg.IdPClientID, cfg.IdPClientSecret, callbackURL, cfg.IdPScopes,
 		rp.WithPKCE(httphelper.NewCookieHandler(hashKey, encryptKey)),
 	)
-}
-
-type AuthService struct {
-	services.Service
-	gateway  *url.URL
-	party    rp.RelyingParty
-	sessions *session.Store
-}
-
-func NewAuthService(gateway *url.URL, party rp.RelyingParty, sessions *session.Store) *AuthService {
-	a := &AuthService{gateway: gateway, party: party, sessions: sessions}
-	a.Service = services.NewBasicService(nil, a.running, nil)
-	return a
-}
-
-func (a *AuthService) running(ctx context.Context) error {
-	<-ctx.Done()
-	return nil
 }
 
 func (a *AuthService) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
@@ -79,8 +93,11 @@ func (a *AuthService) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
 }
 
 func (a *AuthService) AuthenticateRequest(ctx context.Context, r *http.Request) (authenticator.Connection, error) {
-	if a.party == nil {
+	if a.cfg == nil {
 		return authenticator.Connection{Method: authenticator.AuthMethodNone}, nil
+	}
+	if a.party.Load() == nil {
+		return authenticator.Connection{}, status.Error(codes.Unavailable, "authentication is not ready")
 	}
 	sess, err := a.lookup(ctx, r)
 	if err != nil {
@@ -124,24 +141,34 @@ func hostCookie(name, value string) *http.Cookie {
 
 func (a *AuthService) login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if a.party == nil {
+	if a.cfg == nil {
 		http.Error(w, "OIDC is disabled", http.StatusNotFound)
+		return
+	}
+	party := a.party.Load()
+	if party == nil {
+		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
 		return
 	}
 	returnTo := hostCookie(returnToCookieName, returnPath(r.URL.Query().Get("return_to")))
 	returnTo.MaxAge = int(loginCookieMaxAge.Seconds())
 	http.SetCookie(w, returnTo)
-	rp.AuthURLHandler(oauth2.GenerateVerifier, a.party)(w, r)
+	rp.AuthURLHandler(oauth2.GenerateVerifier, *party)(w, r)
 }
 
 func (a *AuthService) callback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	if a.party == nil {
+	if a.cfg == nil {
 		http.Error(w, "OIDC is disabled", http.StatusNotFound)
 		return
 	}
-	rp.CodeExchangeHandler(rp.CodeExchangeCallback[*oidc.IDTokenClaims](a.createSession), a.party)(w, r)
+	party := a.party.Load()
+	if party == nil {
+		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
+		return
+	}
+	rp.CodeExchangeHandler(rp.CodeExchangeCallback[*oidc.IDTokenClaims](a.createSession), *party)(w, r)
 }
 
 func (a *AuthService) createSession(w http.ResponseWriter, r *http.Request, tokens *oidc.Tokens[*oidc.IDTokenClaims], _ string, _ rp.RelyingParty) {
@@ -174,8 +201,12 @@ func (a *AuthService) createSession(w http.ResponseWriter, r *http.Request, toke
 func (a *AuthService) me(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	if a.party == nil {
+	if a.cfg == nil {
 		_ = json.NewEncoder(w).Encode(map[string]any{"enabled": false})
+		return
+	}
+	if a.party.Load() == nil {
+		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
 		return
 	}
 	sess, err := a.lookup(r.Context(), r)
@@ -194,19 +225,25 @@ func (a *AuthService) me(w http.ResponseWriter, r *http.Request) {
 
 func (a *AuthService) logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if a.party != nil {
-		cookie, err := r.Cookie(sessionCookieName)
-		if err != nil {
-			http.Error(w, "login required", http.StatusUnauthorized)
-			return
-		}
-		if err := a.sessions.Delete(r.Context(), cookie.Value); err != nil {
-			http.Error(w, "could not end session", http.StatusInternalServerError)
-			return
-		}
-		cleared := hostCookie(sessionCookieName, "")
-		cleared.MaxAge = -1
-		http.SetCookie(w, cleared)
+	if a.cfg == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
 	}
+	if a.party.Load() == nil {
+		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
+		return
+	}
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil {
+		http.Error(w, "login required", http.StatusUnauthorized)
+		return
+	}
+	if err := a.sessions.Delete(r.Context(), cookie.Value); err != nil {
+		http.Error(w, "could not end session", http.StatusInternalServerError)
+		return
+	}
+	cleared := hostCookie(sessionCookieName, "")
+	cleared.MaxAge = -1
+	http.SetCookie(w, cleared)
 	w.WriteHeader(http.StatusNoContent)
 }

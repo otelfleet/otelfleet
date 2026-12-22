@@ -1,6 +1,7 @@
 package authorization
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"github.com/cockroachdb/pebble/v2/vfs"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/gorilla/mux"
+	"github.com/grafana/dskit/services"
 	"github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/auth/session"
@@ -126,17 +128,22 @@ func newRouter(t *testing.T, svc *AuthService) *mux.Router {
 	return router
 }
 
-func newEnabledService(t *testing.T, idp *fakeIdP) *AuthService {
-	t.Helper()
+func newAuthConfig(idp *fakeIdP) *config.AuthConfig {
 	cfg := &config.AuthConfig{
 		IdPIssuer:       idp.URL,
 		IdPClientID:     "client",
 		IdPClientSecret: "secret",
 	}
 	cfg.Sanitize()
-	party, err := NewRelyingParty(t.Context(), cfg, gatewayURL.JoinPath("/auth/callback").String())
-	require.NoError(t, err)
-	return NewAuthService(gatewayURL, party, newSessionStore(t))
+	return cfg
+}
+
+func newEnabledService(t *testing.T, idp *fakeIdP) *AuthService {
+	t.Helper()
+	svc := NewAuthService(gatewayURL, newAuthConfig(idp), newSessionStore(t))
+	require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc)) })
+	return svc
 }
 
 func serve(router http.Handler, method, target string, cookies []*http.Cookie, header http.Header) *httptest.ResponseRecorder {
@@ -284,6 +291,8 @@ func TestAuthServiceSession(t *testing.T) {
 
 func TestAuthServiceDisabled(t *testing.T) {
 	svc := NewAuthService(gatewayURL, nil, newSessionStore(t))
+	require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc)) })
 	router := newRouter(t, svc)
 
 	conn, err := svc.AuthenticateRequest(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil))
@@ -296,4 +305,30 @@ func TestAuthServiceDisabled(t *testing.T) {
 
 	rec = serve(router, http.MethodGet, "/auth/login", nil, nil)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
+}
+
+func TestAuthServiceStart(t *testing.T) {
+	t.Run("discovery failure fails start", func(t *testing.T) {
+		noDiscovery := httptest.NewServer(http.NotFoundHandler())
+		t.Cleanup(noDiscovery.Close)
+		cfg := newAuthConfig(&fakeIdP{Server: noDiscovery})
+		svc := NewAuthService(gatewayURL, cfg, newSessionStore(t))
+
+		assert.Error(t, services.StartAndAwaitRunning(t.Context(), svc))
+		assert.Equal(t, services.Failed, svc.State())
+	})
+
+	t.Run("configured service that has not started fails closed", func(t *testing.T) {
+		svc := NewAuthService(gatewayURL, newAuthConfig(newFakeIdP(t)), newSessionStore(t))
+		router := newRouter(t, svc)
+
+		conn, err := svc.AuthenticateRequest(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil))
+		assert.Equal(t, codes.Unavailable, status.Code(err))
+		assert.NotEqual(t, authenticator.AuthMethodNone, conn.Method)
+
+		assert.Equal(t, http.StatusServiceUnavailable, serve(router, http.MethodGet, "/auth/login", nil, nil).Code)
+		assert.Equal(t, http.StatusServiceUnavailable, serve(router, http.MethodGet, "/auth/callback", nil, nil).Code)
+		assert.Equal(t, http.StatusServiceUnavailable, serve(router, http.MethodGet, "/auth/me", nil, nil).Code)
+		assert.GreaterOrEqual(t, serve(router, http.MethodPost, "/auth/logout", nil, http.Header{"Origin": {gatewayURL.String()}}).Code, http.StatusBadRequest)
+	})
 }

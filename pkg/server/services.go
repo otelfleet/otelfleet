@@ -34,7 +34,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/weaver/registry"
 	"github.com/rs/cors"
 	"github.com/samber/lo"
-	"github.com/zitadel/oidc/v3/pkg/client/rp"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
@@ -106,19 +105,11 @@ func (o *OtelFleet) setupModuleManager() error {
 	})
 
 	o.RegisterModule(su.Authenticate, func() (services.Service, error) {
-		var party rp.RelyingParty
-		if o.cfg.Auth != nil {
-			var err error
-			party, err = authorization.NewRelyingParty(context.TODO(), o.cfg.Auth, o.cfg.GatewayURL().JoinPath("/auth/callback").String())
-			if err != nil {
-				return nil, err
-			}
-		}
 		sessions := session.NewStore(
 			object.NewKeyValueAdapter[*authv1alpha1.User](o.store.Schema()),
 			object.NewKeyValueAdapter[*authv1alpha1.Session](o.store.Schema()),
 		)
-		authSvc := authorization.NewAuthService(o.cfg.GatewayURL(), party, sessions)
+		authSvc := authorization.NewAuthService(o.cfg.GatewayURL(), o.cfg.Auth, sessions)
 		o.browserAuthenticator = authSvc
 		return authSvc, nil
 	})
