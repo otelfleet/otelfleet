@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
@@ -67,10 +66,6 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 			doc["end_session_endpoint"] = idp.URL + "/logout"
 		}
 		_ = json.NewEncoder(w).Encode(doc)
-	})
-	mux.HandleFunc("/logout", func(w http.ResponseWriter, r *http.Request) {
-		_ = r.ParseForm()
-		http.Redirect(w, r, idp.URL+"/logout/confirm?"+r.Form.Encode(), http.StatusFound)
 	})
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
@@ -285,8 +280,8 @@ func TestAuthServiceSession(t *testing.T) {
 		assert.Equal(t, codes.PermissionDenied, status.Code(err))
 
 		rec = serve(router, http.MethodPost, "/auth/logout", cookies, http.Header{"Origin": {gatewayURL.String()}})
-		require.Equal(t, http.StatusOK, rec.Code)
-		assert.JSONEq(t, `{"logout_url": "https://gateway.example.com/auth/signed-out"}`, rec.Body.String())
+		require.Equal(t, http.StatusSeeOther, rec.Code)
+		assert.Equal(t, "https://gateway.example.com/auth/signed-out", rec.Header().Get("Location"))
 
 		_, err = svc.AuthenticateRequest(t.Context(), req)
 		assert.Equal(t, codes.Unauthenticated, status.Code(err))
@@ -306,14 +301,13 @@ func TestAuthServiceSession(t *testing.T) {
 		require.NoError(t, err)
 
 		rec := serve(router, http.MethodPost, "/auth/logout", []*http.Cookie{sessionCookie}, http.Header{"Origin": {gatewayURL.String()}})
-		require.Equal(t, http.StatusOK, rec.Code)
-		var body map[string]string
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-		logoutURL, err := url.Parse(body["logout_url"])
+		require.Equal(t, http.StatusSeeOther, rec.Code)
+		logoutURL, err := url.Parse(rec.Header().Get("Location"))
 		require.NoError(t, err)
-		assert.True(t, strings.HasPrefix(body["logout_url"], idp.URL+"/logout"))
+		assert.Equal(t, idp.URL+"/logout", logoutURL.Scheme+"://"+logoutURL.Host+logoutURL.Path)
 		assert.Equal(t, sess.GetIdToken(), logoutURL.Query().Get("id_token_hint"))
 		assert.Equal(t, "https://gateway.example.com/auth/signed-out", logoutURL.Query().Get("post_logout_redirect_uri"))
+		assert.Equal(t, "client", logoutURL.Query().Get("client_id"))
 
 		_, err = svc.AuthenticateRequest(t.Context(), req)
 		assert.Equal(t, codes.Unauthenticated, status.Code(err))

@@ -227,7 +227,7 @@ func (a *AuthService) logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	signedOut := a.gateway.JoinPath("/auth/signed-out").String()
 	if a.cfg == nil {
-		writeLogoutURL(w, signedOut)
+		http.Redirect(w, r, signedOut, http.StatusSeeOther)
 		return
 	}
 	party := a.party.Load()
@@ -248,14 +248,15 @@ func (a *AuthService) logout(w http.ResponseWriter, r *http.Request) {
 	cleared.MaxAge = -1
 	http.SetCookie(w, cleared)
 
-	logoutURL := signedOut
-	if endSession, err := rp.EndSession(r.Context(), *party, sess.GetIdToken(), signedOut, "", "", nil); err == nil {
-		logoutURL = endSession.String()
+	endSession, err := url.Parse((*party).GetEndSessionEndpoint())
+	if err != nil || endSession.String() == "" {
+		http.Redirect(w, r, signedOut, http.StatusSeeOther)
+		return
 	}
-	writeLogoutURL(w, logoutURL)
-}
-
-func writeLogoutURL(w http.ResponseWriter, logoutURL string) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]string{"logout_url": logoutURL})
+	query := endSession.Query()
+	query.Set("id_token_hint", sess.GetIdToken())
+	query.Set("post_logout_redirect_uri", signedOut)
+	query.Set("client_id", (*party).OAuthConfig().ClientID)
+	endSession.RawQuery = query.Encode()
+	http.Redirect(w, r, endSession.String(), http.StatusSeeOther)
 }
