@@ -16,15 +16,14 @@ import (
 )
 
 const (
-	hostname      = "otelfleet"
-	stateDir      = "./otelfleet.tailscale"
-	tag           = "tag:otelfleet"
-	adminDNSURL   = "https://login.tailscale.com/admin/dns"
-	certRetryMin  = 5 * time.Second
-	certRetryMax  = time.Minute
-	loginTagHint  = "the approving user must own tag:otelfleet in the tailnet policy (tagOwners)"
-	httpsSteps    = "enable MagicDNS, then under HTTPS Certificates select Enable HTTPS"
-	dnsNameSuffix = "."
+	hostname     = "otelfleet"
+	stateDir     = "./otelfleet.tailscale"
+	tag          = "tag:otelfleet"
+	adminDNSURL  = "https://login.tailscale.com/admin/dns"
+	certRetryMin = 5 * time.Second
+	certRetryMax = time.Minute
+	loginTagHint = "the approving user must own tag:otelfleet in the tailnet policy (tagOwners)"
+	httpsSteps   = "enable MagicDNS, then under HTTPS Certificates select Enable HTTPS"
 )
 
 type Node struct {
@@ -35,7 +34,7 @@ type Node struct {
 	dnsName string
 }
 
-func Up(ctx context.Context, logger *slog.Logger) (*Node, error) {
+func Up(ctx context.Context, logger *slog.Logger) (n *Node, err error) {
 	ts := &tsnet.Server{
 		Hostname:      hostname,
 		Dir:           stateDir,
@@ -50,21 +49,16 @@ func Up(ctx context.Context, logger *slog.Logger) (*Node, error) {
 	if err := ts.Start(); err != nil {
 		return nil, fmt.Errorf("starting tailscale node: %w", err)
 	}
-	n, err := newNode(ctx, ts, logger)
-	if err != nil {
-		ts.Close()
-		return nil, err
-	}
-	return n, nil
-}
+	defer func() {
+		if err != nil {
+			ts.Close()
+		}
+	}()
 
-func newNode(ctx context.Context, ts *tsnet.Server, logger *slog.Logger) (*Node, error) {
 	lc, err := ts.LocalClient()
 	if err != nil {
 		return nil, fmt.Errorf("creating tailscale local client: %w", err)
 	}
-	n := &Node{ts: ts, lc: lc, logger: logger}
-
 	watcher, err := lc.WatchIPNBus(ctx, ipn.NotifyInitialState)
 	if err != nil {
 		return nil, fmt.Errorf("watching tailscale state: %w", err)
@@ -93,7 +87,7 @@ func newNode(ctx context.Context, ts *tsnet.Server, logger *slog.Logger) (*Node,
 	if err != nil {
 		return nil, fmt.Errorf("reading tailscale node status: %w", err)
 	}
-	n.dnsName = strings.TrimSuffix(status.Self.DNSName, dnsNameSuffix)
+	n = &Node{ts: ts, lc: lc, logger: logger, dnsName: strings.TrimSuffix(status.Self.DNSName, ".")}
 	logger.With("dns_name", n.DNSName(), "ip", n.IPv4().String()).Info("tailscale node running")
 	return n, nil
 }
@@ -131,6 +125,7 @@ func (n *Node) awaitCertDomain(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("watching tailscale state: %w", err)
 	}
 	defer watcher.Close()
+	// The IPN bus has no notification for enabling HTTPS, so CertDomains is re-checked on every notification.
 	for {
 		if _, err := watcher.Next(); err != nil {
 			return "", fmt.Errorf("waiting for tailscale HTTPS certificates: %w", err)
@@ -144,7 +139,7 @@ func (n *Node) awaitCertDomain(ctx context.Context) (string, error) {
 
 func (n *Node) DNSName() string {
 	if domains := n.ts.CertDomains(); len(domains) > 0 {
-		return strings.TrimSuffix(domains[0], dnsNameSuffix)
+		return strings.TrimSuffix(domains[0], ".")
 	}
 	return n.dnsName
 }
