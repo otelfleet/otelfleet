@@ -7,15 +7,15 @@ export function login() {
 }
 
 export async function logout() {
-  const response = await fetch(new URL('/auth/logout', apiBaseUrl), {
-    method: 'POST',
-    credentials: 'include',
-  });
+  const response = await fetch(new URL('/auth/me', apiBaseUrl), { credentials: 'include' });
   if (response.status === 401) {
     window.location.assign(new URL('/auth/signed-out', apiBaseUrl).toString());
     return;
   }
   if (!response.ok) throw new Error('Could not sign out');
-  const { logout_url } = await response.json();
-  window.location.assign(logout_url);
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = new URL('/auth/logout', apiBaseUrl).toString();
+  document.body.appendChild(form);
+  form.submit();
 }
