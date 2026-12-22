@@ -64,10 +64,6 @@ func (f *Forwarder) acceptLoop() {
 	for {
 		client, err := f.ln.Accept()
 		if err != nil {
-			var netErr net.Error
-			if errors.As(err, &netErr) && netErr.Timeout() {
-				continue
-			}
 			if !errors.Is(err, net.ErrClosed) {
 				f.logger.With("err", err, "target", f.target).Error("tailnet listener stopped accepting connections")
 			}
@@ -129,6 +125,7 @@ func (f *Forwarder) handle(client net.Conn) {
 }
 
 func pipe(dst, src net.Conn) {
+	// Half-close only after a clean EOF so the peer can finish its response; any error closes both sides.
 	_, err := io.Copy(dst, src)
 	if cw, ok := dst.(interface{ CloseWrite() error }); ok && err == nil {
 		cw.CloseWrite()
