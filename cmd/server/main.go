@@ -2,14 +2,19 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"net"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/gin-gonic/gin"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	_ "github.com/otelfleet/otelfleet/pkg/logutil"
 	"github.com/otelfleet/otelfleet/pkg/server"
+	"github.com/otelfleet/otelfleet/pkg/tailnet"
 	"github.com/otelfleet/otelfleet/pkg/util/traceutil"
 	"github.com/otelfleet/otelfleet/pkg/version"
 	"github.com/spf13/cobra"
@@ -43,12 +48,23 @@ func BuildRootCommand() *cobra.Command {
 			cfg.Sanitize()
 			serverLogger := cfg.SetupLogger()
 			slog.SetDefault(serverLogger)
-			logger.With("version", version.FullVersion()).Info("starting otelfleet")
 
 			if err := cfg.Validate(); err != nil {
 				logger.With("err", err).Error("invalid config")
 				os.Exit(1)
 			}
+
+			var node *tailnet.Node
+			if cfg.Tailscale != nil {
+				var err error
+				node, err = joinTailnet(cmd.Context(), serverLogger, cfg)
+				if err != nil {
+					logger.With("err", err).Error("failed to join tailnet")
+					os.Exit(1)
+				}
+				defer node.Close()
+			}
+			logger.With("version", version.FullVersion()).Info("starting otelfleet")
 
 			tracers, err := traceutil.InitTracer(cmd.Context())
 			if err != nil {
@@ -72,6 +88,15 @@ func BuildRootCommand() *cobra.Command {
 				os.Exit(1)
 			}
 
+			if node != nil {
+				forwarders, err := exposeOnTailnet(node, cfg, serverLogger)
+				if err != nil {
+					logger.With("err", err).Error("failed to expose gateway on the tailnet")
+					os.Exit(1)
+				}
+				defer closeForwarders(forwarders)
+			}
+
 			if err := srv.Run(context.Background()); err != nil {
 				logger.With("err", err).Error("failed to run server")
 				os.Exit(1)
@@ -81,6 +106,73 @@ func BuildRootCommand() *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&configFilePath, "config", "c", "", "path to config file")
 	return cmd
+}
+
+func joinTailnet(ctx context.Context, logger *slog.Logger, cfg *config.Config) (*tailnet.Node, error) {
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	node, err := tailnet.Up(ctx, logger)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Certificates == nil {
+		if err := node.AwaitHTTPS(ctx); err != nil {
+			node.Close()
+			return nil, err
+		}
+		cfg.SetTailnetHost(node.DNSName())
+		return node, nil
+	}
+
+	ip := node.IPv4()
+	cfg.SetTailnetHost(ip.String())
+	covered, err := tailnet.CertCovers(cfg.Certificates.Server.CertFile, ip)
+	if err != nil {
+		logger.With("err", err).Warn("failed to check whether the server certificate covers the tailnet address")
+	} else if !covered {
+		logger.With(
+			"ip", ip.String(),
+			"hint", "add the address as an IP SAN to certs.server.cert_file, or set gateway_advertise_addr to a name the certificate covers",
+		).Warn("server certificate does not cover the tailnet address; collectors connecting over the tailnet will fail verification")
+	}
+	return node, nil
+}
+
+func exposeOnTailnet(node *tailnet.Node, cfg *config.Config, logger *slog.Logger) ([]*tailnet.Forwarder, error) {
+	var forwarders []*tailnet.Forwarder
+	for _, p := range []struct {
+		listenAddr string
+		nextProtos []string
+	}{
+		{cfg.HttpListenAddr, []string{"h2", "http/1.1"}},
+		{cfg.GRPCListenAddr, []string{"h2"}},
+		{cfg.OpAMP.ListenAddr, []string{"http/1.1"}},
+	} {
+		_, port, err := net.SplitHostPort(p.listenAddr)
+		if err != nil {
+			closeForwarders(forwarders)
+			return nil, fmt.Errorf("parsing listen address %q: %w", p.listenAddr, err)
+		}
+		var ln net.Listener
+		if cfg.Certificates == nil {
+			ln, err = node.ListenTLS(port, p.nextProtos)
+		} else {
+			ln, err = node.Listen(port)
+		}
+		if err != nil {
+			closeForwarders(forwarders)
+			return nil, fmt.Errorf("listening on tailnet port %s: %w", port, err)
+		}
+		forwarders = append(forwarders, tailnet.Forward(ln, p.listenAddr, logger))
+	}
+	return forwarders, nil
+}
+
+func closeForwarders(forwarders []*tailnet.Forwarder) {
+	for _, f := range forwarders {
+		f.Close()
+	}
 }
 
 func main() {
