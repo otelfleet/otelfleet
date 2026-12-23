@@ -1,4 +1,4 @@
-package authorization
+package authentication
 
 import (
 	"context"
@@ -145,7 +145,7 @@ func newRouter(t *testing.T, svc *AuthService) *mux.Router {
 	router := mux.NewRouter()
 	inst := otelfleetsvc.NewHTTPInstrumentation(router, slog.Default(), noopTracers{})
 	inst.Authenticate = svc.Authenticate
-	svc.ConfigureHTTP(inst.ForService(serviceutil.Authorization))
+	svc.ConfigureHTTP(inst.ForService(serviceutil.Authenticate))
 	return router
 }
 

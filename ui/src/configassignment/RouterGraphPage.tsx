@@ -7,20 +7,21 @@ import { Code, ConnectError } from '@connectrpc/connect';
 
 import { useClient } from '../api';
 import { notifyGRPCError } from '../api/notifications';
-import { LabelType } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
 import { CollectorService } from '../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import { ResourceService } from '../gen/api/pkg/api/resources/v1alpha1/resources_pb';
 import { RouteDetailsPanel } from './RouteDetailsPanel';
-import { RouteMatchQuery, labelsByType, type LabelQueryRow } from './RouteMatchQuery';
+import { RouteMatchQuery } from './RouteMatchQuery';
 import { RouterGraph } from './RouterGraph';
 import { DEFAULT_NODE_ID, nodeIdFromIndexPath, type RouteNodeData } from './routeGraph';
 import {
   ROUTER_KEY,
   ROUTER_TYPE_URL,
   emptyRouterValues,
+  toLabels,
   toRouter,
   toRouterValues,
   unpackRouter,
+  type LabelQueryRow,
   type RouterValues,
 } from './router';
 
@@ -91,9 +92,8 @@ export function RouterGraphPage() {
     try {
       const response = await collectors.matchRouter({
         router: toRouter(values),
-        identifyingLabels: labelsByType(queryRows, LabelType.LabelTypeIdentifying),
-        nonIdentifyingLabels: labelsByType(queryRows, LabelType.LabelTypeNonIdentifying),
-        otelfleetLabels: labelsByType(queryRows, LabelType.LabelTypeOtelfleet),
+        // The server merges all label maps before matching.
+        identifyingLabels: toLabels(queryRows),
       });
       setMatchedNodeId(
         response.matched

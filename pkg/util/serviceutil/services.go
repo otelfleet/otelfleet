@@ -13,8 +13,6 @@ func (s Module) Name() string {
 		return "All"
 	case Storage:
 		return "Storage"
-	case Authorization:
-		return "Authorization"
 	case Authenticate:
 		return "Authenticate"
 	case ServerService:
@@ -52,10 +50,8 @@ func (s Module) TracingService() string {
 
 // The various modules that make up OtelFleet
 const (
-	All     Module = "all"
-	Storage Module = "storage"
-	// Authorization points to ApiToken / Authenticate
-	Authorization     Module = "authorization"
+	All               Module = "all"
+	Storage           Module = "storage"
 	Authenticate      Module = "authenticate"
 	ServerService     Module = "server"
 	OpAmp             Module = "opamp"

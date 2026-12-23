@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/tanstack-react';
 
-import { LabelType, MatchType } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
+import { MatchType } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
 import { RouterGraph } from './RouterGraph';
 import { emptyRouterValues } from './router';
 
@@ -53,7 +53,6 @@ export const Tree: Story = {
             use: '',
             filters: [
               {
-                type: LabelType.LabelTypeOtelfleet,
                 labels: [{ matchType: MatchType.EQ, key: 'env', value: 'production' }],
               },
             ],
@@ -68,7 +67,6 @@ export const Tree: Story = {
           use: '',
           filters: [
             {
-              type: LabelType.LabelTypeNonIdentifying,
               labels: [{ matchType: MatchType.RE, key: 'host.name', value: '^eu-.*' }],
             },
           ],

@@ -1,24 +1,8 @@
 import { useState } from 'react';
-import { ActionIcon, Autocomplete, Badge, Button, Group, Loader, Paper, Popover, Select, Stack, Text } from '@mantine/core';
+import { ActionIcon, Autocomplete, Badge, Button, Group, Loader, Paper, Popover, Stack, Text } from '@mantine/core';
 import { Cross2Icon, PlusIcon } from '@radix-ui/react-icons';
 
-import { LabelType } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
-import { LABEL_TYPE_NAMES } from './routeGraph';
-import { LABEL_KEY_SUGGESTIONS, LABEL_TYPE_OPTIONS, LABEL_VALUE_SUGGESTIONS } from './router';
-
-export interface LabelQueryRow {
-  type: LabelType;
-  key: string;
-  value: string;
-}
-
-export function labelsByType(rows: LabelQueryRow[], type: LabelType): { [key: string]: string } {
-  const labels: { [key: string]: string } = {};
-  for (const row of rows) {
-    if (row.type === type && row.key !== '') labels[row.key] = row.value;
-  }
-  return labels;
-}
+import { LABEL_KEYS, LABEL_VALUE_SUGGESTIONS, type LabelQueryRow } from './router';
 
 interface RouteMatchQueryProps {
   rows: LabelQueryRow[];
@@ -30,7 +14,7 @@ export function RouteMatchQuery({ rows, loading = false, onChange }: RouteMatchQ
   const [opened, setOpened] = useState(false);
 
   const addFilter = (row: LabelQueryRow) => {
-    onChange([...rows.filter((existing) => existing.type !== row.type || existing.key !== row.key), row]);
+    onChange([...rows.filter((existing) => existing.key !== row.key), row]);
     setOpened(false);
   };
 
@@ -50,7 +34,7 @@ export function RouteMatchQuery({ rows, loading = false, onChange }: RouteMatchQ
 
         {rows.map((row, index) => (
           <FilterChip
-            key={`${row.type}-${row.key}`}
+            key={row.key}
             row={row}
             onRemove={() => onChange(rows.filter((_, i) => i !== index))}
           />
@@ -75,8 +59,7 @@ function FilterChip({ row, onRemove }: { row: LabelQueryRow; onRemove: () => voi
         </ActionIcon>
       }
     >
-      <Text span size="xs" c="dimmed">{LABEL_TYPE_NAMES[row.type]}</Text>
-      <Text span size="xs" ff="monospace"> {row.key}={row.value}</Text>
+      <Text span size="xs" ff="monospace">{row.key}={row.value}</Text>
     </Badge>
   );
 }
@@ -87,31 +70,19 @@ interface FilterEditorProps {
 }
 
 function FilterEditor({ onAdd, onCancel }: FilterEditorProps) {
-  const [row, setRow] = useState<LabelQueryRow>({
-    type: LabelType.LabelTypeIdentifying,
-    key: '',
-    value: '',
-  });
+  const [row, setRow] = useState<LabelQueryRow>({ key: '', value: '' });
 
   const submit = () => row.key !== '' && onAdd(row);
 
   return (
     <Stack gap="xs" w={300}>
-      <Select
-        size="xs"
-        label="Scope"
-        comboboxProps={{ withinPortal: false }}
-        data={LABEL_TYPE_OPTIONS}
-        value={String(row.type)}
-        onChange={(next) => setRow({ ...row, type: Number(next ?? LabelType.LabelTypeIdentifying) })}
-      />
       <Group gap={6} wrap="nowrap" align="flex-end">
         <Autocomplete
           size="xs"
           label="Key"
           comboboxProps={{ withinPortal: false }}
           placeholder="service.name"
-          data={LABEL_KEY_SUGGESTIONS[row.type].map((s) => s.key)}
+          data={LABEL_KEYS}
           style={{ flex: 1 }}
           value={row.key}
           onChange={(next) => setRow({ ...row, key: next })}

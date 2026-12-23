@@ -75,7 +75,7 @@ func (i *HTTPInstrumentation) ForService(name serviceutil.Module) HTTPRegistrar 
 	opts = append(opts, i.connectOptions...)
 	return &httpRegistrar{
 		authenticate: i.Authenticate, router: i.router, logger: logger, tracerProvider: tp, connectOptions: opts,
-		authTracer: i.tracers.Provider(serviceutil.Authorization).Tracer("github.com/otelfleet/otelfleet/auth"),
+		authTracer: i.tracers.Provider(serviceutil.Authenticate).Tracer("github.com/otelfleet/otelfleet/auth"),
 	}
 }
 
@@ -122,15 +122,19 @@ func (r *httpRegistrar) Router() *mux.Router { return r.router }
 func (r *httpRegistrar) ConnectOptions() []connect.HandlerOption {
 	return append([]connect.HandlerOption(nil), r.connectOptions...)
 }
+
 func (r *httpRegistrar) Handle(pattern string, handler http.Handler) *mux.Route {
 	return r.router.Handle(pattern, r.wrapHTTP(handler))
 }
+
 func (r *httpRegistrar) HandleFunc(pattern string, handler http.HandlerFunc) *mux.Route {
 	return r.Handle(pattern, handler)
 }
+
 func (r *httpRegistrar) HandlePrefix(prefix string, handler http.Handler) *mux.Route {
 	return r.router.PathPrefix(prefix).Handler(r.wrapHTTP(handler))
 }
+
 func (r *httpRegistrar) wrapHTTP(next http.Handler) http.Handler {
 	if r.traced {
 		return next
@@ -209,9 +213,11 @@ func (i connectLoggingInterceptor) WrapUnary(next connect.UnaryFunc) connect.Una
 		return resp, err
 	}
 }
+
 func (i connectLoggingInterceptor) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
 	return next
 }
+
 func (i connectLoggingInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		started := time.Now()
@@ -222,6 +228,7 @@ func (i connectLoggingInterceptor) WrapStreamingHandler(next connect.StreamingHa
 		return err
 	}
 }
+
 func requestLogger(logger *slog.Logger, ctx context.Context) *slog.Logger {
 	spanContext := trace.SpanContextFromContext(ctx)
 	if spanContext.IsValid() {

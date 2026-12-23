@@ -15,7 +15,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	"github.com/otelfleet/otelfleet/pkg/plugin"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
-	"github.com/otelfleet/otelfleet/pkg/services/authorization"
+	"github.com/otelfleet/otelfleet/pkg/services/authentication"
 	deployment_svc "github.com/otelfleet/otelfleet/pkg/services/deployment"
 	"github.com/otelfleet/otelfleet/pkg/services/lsp"
 	"github.com/otelfleet/otelfleet/pkg/services/opamp"
@@ -103,7 +103,7 @@ func (o *OtelFleet) setupModuleManager() error {
 			object.NewKeyValueAdapter[*authv1alpha1.User](o.store.Schema()),
 			object.NewKeyValueAdapter[*authv1alpha1.Session](o.store.Schema()),
 		)
-		authSvc := authorization.NewAuthService(o.cfg.GatewayURL(), o.cfg.OIDC, sessions, o.tokenStore)
+		authSvc := authentication.NewAuthService(o.cfg.GatewayURL(), o.cfg.OIDC, sessions, o.tokenStore)
 		o.authService = authSvc
 		return authSvc, nil
 	})
@@ -268,16 +268,16 @@ func (o *OtelFleet) setupModuleManager() error {
 			su.Gateway, su.UI,
 		},
 		su.Gateway: {
-			su.Authorization, su.OpAmp, su.DeploymentManager, su.OTLP, su.Resource, su.LSP,
+			su.OpAmp, su.DeploymentManager, su.OTLP, su.Resource, su.LSP,
 		},
 		su.ServerService:     {},
 		su.Authenticate:      {su.ServerService, su.Storage},
 		su.Storage:           {su.ServerService},
 		su.DeploymentManager: {su.ServerService, su.Storage, su.OpAmp},
-		su.OpAmp:             {su.Authorization, su.ServerService, su.Storage},
+		su.OpAmp:             {su.ServerService, su.Storage},
 		su.Resource:          {su.ServerService, su.Storage},
 		su.UI:                {su.ServerService, su.Authenticate},
-		su.OTLP:              {su.Authorization, su.ServerService, su.Storage, su.MetricsPlugin, su.LogsPlugin, su.TracesPlugin, su.Validation},
+		su.OTLP:              {su.ServerService, su.Storage, su.MetricsPlugin, su.LogsPlugin, su.TracesPlugin, su.Validation},
 		su.Validation:        {su.ServerService, su.Storage},
 		su.MetricsPlugin:     {su.ServerService},
 		su.LogsPlugin:        {su.ServerService},
