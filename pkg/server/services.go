@@ -75,7 +75,6 @@ func (o *OtelFleet) setupModuleManager() error {
 	mm := modules.NewManager(o.serverConf.Log)
 	mm.RegisterModule(su.All.Str(), nil)
 	mm.RegisterModule(su.Gateway.Str(), nil)
-	mm.RegisterModule(su.Authorization.Str(), nil)
 	o.mm = mm
 
 	o.RegisterModuleInvisible(su.Storage, func() (services.Service, error) {
@@ -104,13 +103,9 @@ func (o *OtelFleet) setupModuleManager() error {
 			object.NewKeyValueAdapter[*authv1alpha1.User](o.store.Schema()),
 			object.NewKeyValueAdapter[*authv1alpha1.Session](o.store.Schema()),
 		)
-		authSvc := authorization.NewAuthService(o.cfg.GatewayURL(), o.cfg.OIDC, sessions)
+		authSvc := authorization.NewAuthService(o.cfg.GatewayURL(), o.cfg.OIDC, sessions, o.tokenStore)
 		o.authService = authSvc
 		return authSvc, nil
-	})
-
-	o.RegisterModule(su.ApiToken, func() (services.Service, error) {
-		panic("todo")
 	})
 
 	o.RegisterModule(su.OpAmp, func() (services.Service, error) {
@@ -276,9 +271,7 @@ func (o *OtelFleet) setupModuleManager() error {
 			su.Authorization, su.OpAmp, su.DeploymentManager, su.OTLP, su.Resource, su.LSP,
 		},
 		su.ServerService:     {},
-		su.Authorization:     {su.Authenticate, su.ApiToken, su.ServerService},
 		su.Authenticate:      {su.ServerService, su.Storage},
-		su.ApiToken:          {su.ServerService, su.Storage},
 		su.Storage:           {su.ServerService},
 		su.DeploymentManager: {su.ServerService, su.Storage, su.OpAmp},
 		su.OpAmp:             {su.Authorization, su.ServerService, su.Storage},

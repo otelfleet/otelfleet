@@ -17,8 +17,6 @@ func (s Module) Name() string {
 		return "Authorization"
 	case Authenticate:
 		return "Authenticate"
-	case ApiToken:
-		return "ApiToken"
 	case ServerService:
 		return "Server"
 	case OpAmp:
@@ -59,7 +57,6 @@ const (
 	// Authorization points to ApiToken / Authenticate
 	Authorization     Module = "authorization"
 	Authenticate      Module = "authenticate"
-	ApiToken          Module = "api-token"
 	ServerService     Module = "server"
 	OpAmp             Module = "opamp"
 	DeploymentManager Module = "deployment-manager"

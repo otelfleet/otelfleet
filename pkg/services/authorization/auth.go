@@ -14,10 +14,13 @@ import (
 
 	"github.com/grafana/dskit/services"
 	"github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
+	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
+	bootstrapconnect "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1/v1alpha1connect"
 	"github.com/otelfleet/otelfleet/pkg/auth/session"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
 	otelfleetsvc "github.com/otelfleet/otelfleet/pkg/services"
+	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/zitadel/oidc/v3/pkg/client/rp"
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
@@ -38,11 +41,17 @@ type AuthService struct {
 	gateway  *url.URL
 	cfg      *config.OIDCConfig
 	sessions *session.Store
+	tokens   object.KeyValue[*bootstrapv1alpha1.BootstrapToken]
 	rp       atomic.Pointer[rp.RelyingParty]
 }
 
-func NewAuthService(gateway *url.URL, cfg *config.OIDCConfig, sessions *session.Store) *AuthService {
-	a := &AuthService{gateway: gateway, cfg: cfg, sessions: sessions}
+func NewAuthService(
+	gateway *url.URL,
+	cfg *config.OIDCConfig,
+	sessions *session.Store,
+	tokens object.KeyValue[*bootstrapv1alpha1.BootstrapToken],
+) *AuthService {
+	a := &AuthService{gateway: gateway, cfg: cfg, sessions: sessions, tokens: tokens}
 	a.Service = services.NewBasicService(a.starting, a.running, nil)
 	return a
 }
@@ -88,7 +97,9 @@ func (a *AuthService) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(`<!doctype html><title>OtelFleet</title><p>You are signed out.</p><a href="/auth/login">Sign in</a>`))
 	}).Methods(http.MethodGet)
-	reg.WithAuth(otelfleetsvc.AuthPolicy{}).HandleFunc("/auth/logout", a.logout).Methods(http.MethodPost)
+	authMw := reg.WithAuth(otelfleetsvc.AuthPolicy{})
+	authMw.HandleFunc("/auth/logout", a.logout).Methods(http.MethodPost)
+	bootstrapconnect.RegisterTokenServiceHandler(authMw.Router(), a, authMw.ConnectOptions()...)
 }
 
 // Authenticate requires a valid session cookie when OIDC is enabled, and a
