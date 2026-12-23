@@ -30,7 +30,7 @@ type Config struct {
 	OTLP                 *OTLPConfig       `yaml:"otlp,omitempty"`
 	OpAMP                *OpAMPConfig      `yaml:"opamp,omitempty"`
 	LSP                  *LSPConfig        `yaml:"lsp,omitempty"`
-	Auth                 *AuthConfig       `yaml:"auth,omitempty"`
+	OIDC                 *OIDCConfig       `yaml:"oidc,omitempty"`
 	Validation           *ValidationConfig `yaml:"validation,omitempty"`
 }
 
@@ -101,8 +101,8 @@ func (c *Config) Sanitize() {
 	c.LSP.Sanitize()
 	c.OpAMP.Sanitize()
 	c.OTLP.Sanitize(c.GatewayAdvertiseAddr)
-	if c.Auth != nil {
-		c.Auth.Sanitize()
+	if c.OIDC != nil {
+		c.OIDC.Sanitize()
 	}
 	if c.Validation != nil {
 		c.Validation.Sanitize()
@@ -165,8 +165,8 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("opamp: %w", err)
 		}
 	}
-	if c.Auth != nil {
-		if err := c.Auth.Validate(); err != nil {
+	if c.OIDC != nil {
+		if err := c.OIDC.Validate(); err != nil {
 			return fmt.Errorf("auth: %w", err)
 		}
 	}
@@ -575,20 +575,20 @@ func (c *LSPConfig) Sanitize() {
 	}
 }
 
-type AuthConfig struct {
+type OIDCConfig struct {
 	IdPIssuer       string   `yaml:"idp_issuer"`
 	IdPClientID     string   `yaml:"idp_client_id"`
 	IdPClientSecret string   `yaml:"idp_client_secret"`
 	IdPScopes       []string `yaml:"idp_scopes,omitempty"`
 }
 
-func (c *AuthConfig) Sanitize() {
+func (c *OIDCConfig) Sanitize() {
 	if len(c.IdPScopes) == 0 {
 		c.IdPScopes = []string{"openid", "profile", "email"}
 	}
 }
 
-func (c *AuthConfig) Validate() error {
+func (c *OIDCConfig) Validate() error {
 	if c.IdPIssuer == "" {
 		return errors.New("idp_issuer is required")
 	}

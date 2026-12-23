@@ -6,7 +6,6 @@ import (
 	"path"
 
 	"github.com/grafana/dskit/services"
-	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
@@ -26,15 +25,15 @@ type Server struct {
 
 	config *config.OTLPConfig
 	services.Service
-	authenticator authenticator.Authenticator
 }
 
-var _ otelfleet_svc.HTTPService = (*Server)(nil)
-var _ otelfleet_svc.GRPCService = (*Server)(nil)
+var (
+	_ otelfleet_svc.HTTPService = (*Server)(nil)
+	_ otelfleet_svc.GRPCService = (*Server)(nil)
+)
 
 func NewServer(
 	config *config.OTLPConfig,
-	authenticator authenticator.Authenticator,
 	sinks Sinks,
 ) *Server {
 	s := &Server{
@@ -42,7 +41,6 @@ func NewServer(
 		metricsServer: newMetricsServer(sinks.Metrics, sinks.MetricsObserver),
 		logsServer:    newLogsServer(sinks.Logs),
 		config:        config,
-		authenticator: authenticator,
 	}
 
 	s.Service = services.NewBasicService(s.start, s.running, s.stop)
@@ -63,14 +61,12 @@ func (s *Server) stop(error) error {
 }
 
 func (s *Server) ConfigureGRPC(reg otelfleet_svc.GRPCRegistrar) {
-	reg = reg.WithAuth(otelfleet_svc.AuthPolicy{Authenticator: s.authenticator})
 	reg.RegisterService(&colmetricspb.MetricsService_ServiceDesc, s.metricsServer)
 	reg.RegisterService(&coltracespb.TraceService_ServiceDesc, s.tracesServer)
 	reg.RegisterService(&collogspb.LogsService_ServiceDesc, s.logsServer)
 }
 
 func (s *Server) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
-	reg = reg.WithAuth(otelfleet_svc.AuthPolicy{Authenticator: s.authenticator})
 	register := func(route string, next http.Handler) {
 		reg.Handle(route, next)
 	}

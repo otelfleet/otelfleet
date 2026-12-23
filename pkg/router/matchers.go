@@ -36,7 +36,7 @@ func (c compiledMatcher) withNegate(in bool) bool {
 	return in
 }
 
-func (c compiledMatcher) matchLabels(ctx context.Context, labels map[string]string) bool {
+func (c compiledMatcher) matchLabels(_ context.Context, labels map[string]string) bool {
 	val, ok := labels[c.key]
 	if !ok {
 		return false

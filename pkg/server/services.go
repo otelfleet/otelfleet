@@ -11,7 +11,6 @@ import (
 	"github.com/grafana/dskit/services"
 	authv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/auth/session"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	"github.com/otelfleet/otelfleet/pkg/plugin"
@@ -105,20 +104,13 @@ func (o *OtelFleet) setupModuleManager() error {
 			object.NewKeyValueAdapter[*authv1alpha1.User](o.store.Schema()),
 			object.NewKeyValueAdapter[*authv1alpha1.Session](o.store.Schema()),
 		)
-		authSvc := authorization.NewAuthService(o.cfg.GatewayURL(), o.cfg.Auth, sessions)
-		o.browserAuthenticator = authSvc
+		authSvc := authorization.NewAuthService(o.cfg.GatewayURL(), o.cfg.OIDC, sessions)
+		o.authService = authSvc
 		return authSvc, nil
 	})
 
 	o.RegisterModule(su.ApiToken, func() (services.Service, error) {
-		bootstrapSvc := authorization.NewBootstrapServer(
-			nil, // TODO: privateKey for secure bootstrap
-			o.tokenStore,
-		)
-
-		// TODO : auth should be part of the auth service, currently it's in memory / hacky
-		o.autenticator = authenticator.NewNoop()
-		return bootstrapSvc, nil
+		panic("todo")
 	})
 
 	o.RegisterModule(su.OpAmp, func() (services.Service, error) {
@@ -129,7 +121,6 @@ func (o *OtelFleet) setupModuleManager() error {
 			o.cfg.OTLP,
 			o.cfg.OpAMP,
 			o.deployMgr,
-			o.autenticator,
 			o.tracers.Provider(su.OpAmp),
 		)
 		o.opampServer = srv
@@ -228,7 +219,6 @@ func (o *OtelFleet) setupModuleManager() error {
 	o.RegisterModule(su.OTLP, func() (services.Service, error) {
 		otlpSvc := otlp.NewServer(
 			o.cfg.OTLP,
-			o.autenticator,
 			otlp.Sinks{
 				Metrics:         o.metricsPlugin.Ingester(),
 				Logs:            o.logsPlugin.Ingester(),

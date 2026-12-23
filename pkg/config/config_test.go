@@ -208,19 +208,19 @@ func TestSanitizeGatewayDefaults(t *testing.T) {
 
 func TestAuthConfig(t *testing.T) {
 	t.Run("sanitize defaults scopes", func(t *testing.T) {
-		cfg := &config.AuthConfig{}
+		cfg := &config.OIDCConfig{}
 		cfg.Sanitize()
 		assert.Equal(t, []string{"openid", "profile", "email"}, cfg.IdPScopes)
 	})
 
 	t.Run("sanitize keeps explicit scopes", func(t *testing.T) {
-		cfg := &config.AuthConfig{IdPScopes: []string{"openid", "groups"}}
+		cfg := &config.OIDCConfig{IdPScopes: []string{"openid", "groups"}}
 		cfg.Sanitize()
 		assert.Equal(t, []string{"openid", "groups"}, cfg.IdPScopes)
 	})
 
-	valid := func() config.AuthConfig {
-		return config.AuthConfig{
+	valid := func() config.OIDCConfig {
+		return config.OIDCConfig{
 			IdPIssuer:       "https://idp.example.com",
 			IdPClientID:     "foo",
 			IdPClientSecret: "bar",
@@ -229,31 +229,31 @@ func TestAuthConfig(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name    string
-		mutate  func(*config.AuthConfig)
+		mutate  func(*config.OIDCConfig)
 		wantErr string
 	}{
 		{
 			name:   "valid",
-			mutate: func(*config.AuthConfig) {},
+			mutate: func(*config.OIDCConfig) {},
 		},
 		{
 			name:    "missing issuer",
-			mutate:  func(c *config.AuthConfig) { c.IdPIssuer = "" },
+			mutate:  func(c *config.OIDCConfig) { c.IdPIssuer = "" },
 			wantErr: "idp_issuer",
 		},
 		{
 			name:    "missing client id",
-			mutate:  func(c *config.AuthConfig) { c.IdPClientID = "" },
+			mutate:  func(c *config.OIDCConfig) { c.IdPClientID = "" },
 			wantErr: "idp_client_id",
 		},
 		{
 			name:    "missing client secret",
-			mutate:  func(c *config.AuthConfig) { c.IdPClientSecret = "" },
+			mutate:  func(c *config.OIDCConfig) { c.IdPClientSecret = "" },
 			wantErr: "idp_client_secret",
 		},
 		{
 			name:    "missing openid scope",
-			mutate:  func(c *config.AuthConfig) { c.IdPScopes = []string{"profile"} },
+			mutate:  func(c *config.OIDCConfig) { c.IdPScopes = []string{"profile"} },
 			wantErr: "openid",
 		},
 	} {

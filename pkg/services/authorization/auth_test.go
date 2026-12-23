@@ -18,7 +18,6 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/grafana/dskit/services"
 	"github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/auth/session"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	otelfleetsvc "github.com/otelfleet/otelfleet/pkg/services"
@@ -134,13 +133,13 @@ func newRouter(t *testing.T, svc *AuthService) *mux.Router {
 	t.Helper()
 	router := mux.NewRouter()
 	inst := otelfleetsvc.NewHTTPInstrumentation(router, slog.Default(), noopTracers{})
-	inst.Authenticator = svc
+	inst.Authenticate = svc.Authenticate
 	svc.ConfigureHTTP(inst.ForService(serviceutil.Authorization))
 	return router
 }
 
-func newAuthConfig(idp *fakeIdP) *config.AuthConfig {
-	cfg := &config.AuthConfig{
+func newAuthConfig(idp *fakeIdP) *config.OIDCConfig {
+	cfg := &config.OIDCConfig{
 		IdPIssuer:       idp.URL,
 		IdPClientID:     "client",
 		IdPClientSecret: "secret",
@@ -258,10 +257,9 @@ func TestAuthServiceSession(t *testing.T) {
 
 		req := httptest.NewRequest(http.MethodGet, "/auth/me", nil)
 		req.AddCookie(sessionCookie)
-		conn, err := svc.AuthenticateRequest(t.Context(), req)
+		require.NoError(t, svc.Authenticate(t.Context(), req))
+		sess, err := svc.lookup(t.Context(), req)
 		require.NoError(t, err)
-		assert.Equal(t, authenticator.AuthMethodSession, conn.Method)
-		assert.NotEmpty(t, conn.PrincipalID)
 
 		rec := serve(router, http.MethodGet, "/auth/me", cookies, nil)
 		require.Equal(t, http.StatusOK, rec.Code)
@@ -269,7 +267,7 @@ func TestAuthServiceSession(t *testing.T) {
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &me))
 		assert.Equal(t, map[string]any{
 			"enabled": true,
-			"id":      conn.PrincipalID,
+			"id":      sess.GetUserId(),
 			"name":    "Foo Bar",
 			"email":   "foo@example.com",
 		}, me)
@@ -281,14 +279,14 @@ func TestAuthServiceSession(t *testing.T) {
 
 		post := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
 		post.AddCookie(sessionCookie)
-		_, err = svc.AuthenticateRequest(t.Context(), post)
+		err = svc.Authenticate(t.Context(), post)
 		assert.Equal(t, codes.PermissionDenied, status.Code(err))
 
 		rec = serve(router, http.MethodPost, "/auth/logout", cookies, http.Header{"Origin": {gatewayURL.String()}})
 		require.Equal(t, http.StatusSeeOther, rec.Code)
 		assert.Equal(t, "https://gateway.example.com/auth/signed-out", rec.Header().Get("Location"))
 
-		_, err = svc.AuthenticateRequest(t.Context(), req)
+		err = svc.Authenticate(t.Context(), req)
 		assert.Equal(t, codes.Unauthenticated, status.Code(err))
 		rec = serve(router, http.MethodGet, "/auth/me", cookies, nil)
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
@@ -317,7 +315,7 @@ func TestAuthServiceSession(t *testing.T) {
 		assert.Equal(t, "https://gateway.example.com/auth/signed-out", logoutURL.Query().Get("post_logout_redirect_uri"))
 		assert.Equal(t, "client", logoutURL.Query().Get("client_id"))
 
-		_, err = svc.AuthenticateRequest(t.Context(), req)
+		err = svc.Authenticate(t.Context(), req)
 		assert.Equal(t, codes.Unauthenticated, status.Code(err))
 	})
 
@@ -344,7 +342,7 @@ func TestAuthServiceSession(t *testing.T) {
 
 	t.Run("no cookie is unauthenticated", func(t *testing.T) {
 		svc := newEnabledService(t, idp)
-		_, err := svc.AuthenticateRequest(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil))
+		err := svc.Authenticate(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil))
 		assert.Equal(t, codes.Unauthenticated, status.Code(err))
 	})
 }
@@ -355,9 +353,7 @@ func TestAuthServiceDisabled(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc)) })
 	router := newRouter(t, svc)
 
-	conn, err := svc.AuthenticateRequest(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil))
-	require.NoError(t, err)
-	assert.Equal(t, authenticator.AuthMethodNone, conn.Method)
+	require.NoError(t, svc.Authenticate(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil)))
 
 	rec := serve(router, http.MethodGet, "/auth/me", nil, nil)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -386,9 +382,8 @@ func TestAuthServiceStart(t *testing.T) {
 		svc := NewAuthService(gatewayURL, newAuthConfig(newFakeIdP(t)), newSessionStore(t))
 		router := newRouter(t, svc)
 
-		conn, err := svc.AuthenticateRequest(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil))
+		err := svc.Authenticate(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil))
 		assert.Equal(t, codes.Unavailable, status.Code(err))
-		assert.NotEqual(t, authenticator.AuthMethodNone, conn.Method)
 
 		assert.Equal(t, http.StatusServiceUnavailable, serve(router, http.MethodGet, "/auth/login", nil, nil).Code)
 		assert.Equal(t, http.StatusServiceUnavailable, serve(router, http.MethodGet, "/auth/callback", nil, nil).Code)
