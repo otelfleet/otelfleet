@@ -2,12 +2,10 @@ package opamp
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 
@@ -17,7 +15,6 @@ import (
 	"github.com/open-telemetry/opamp-go/server/types"
 	resourcesv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
-	"github.com/otelfleet/otelfleet/pkg/auth/creds"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
@@ -39,7 +36,6 @@ type Server struct {
 	otlpServerAddr string
 
 	opampConfig *config.OpAMPConfig
-	certConfig  *config.CertConfig
 
 	collectorCAPEM []byte
 
@@ -64,8 +60,7 @@ type Server struct {
 
 	nameGen util.NameGenerator
 
-	authenticator   authenticator.Authenticator
-	credentialStore creds.Store
+	authenticator authenticator.Authenticator
 
 	startedAt time.Time
 }
@@ -77,7 +72,6 @@ func NewServer(
 	otlpConfig *config.OTLPConfig,
 	opampConfig *config.OpAMPConfig,
 	deployMgr deployment.Manager,
-	certConfig *config.CertConfig,
 	authenticator authenticator.Authenticator,
 	tracerProvider trace.TracerProvider,
 ) *Server {
@@ -86,7 +80,6 @@ func NewServer(
 		tracerProvider:   tracerProvider,
 		logger:           l,
 		opampConfig:      opampConfig,
-		certConfig:       certConfig,
 		deployMgr:        deployMgr,
 		opampSrv:         opampSvr,
 		addrToId:         map[string]string{},
@@ -136,28 +129,7 @@ func (s *Server) start(ctx context.Context) error {
 			},
 		},
 	}
-	if s.certConfig != nil {
-		cert, err := tls.LoadX509KeyPair(
-			s.certConfig.Server.CertFile,
-			s.certConfig.Server.KeyFile,
-		)
-		if err != nil {
-			return fmt.Errorf("load OpAMP server TLS key pair: %w", err)
-		}
-		settings.TLSConfig = &tls.Config{
-			MinVersion:   tls.VersionTLS12,
-			Certificates: []tls.Certificate{cert},
-		}
 
-		s.credentialStore, err = creds.NewInMem(*s.certConfig)
-		if err != nil {
-			return fmt.Errorf("initialize collector credential store: %w", err)
-		}
-		s.collectorCAPEM, err = os.ReadFile(s.certConfig.Collectors.CaCertFile)
-		if err != nil {
-			return fmt.Errorf("read collector CA certificate: %w", err)
-		}
-	}
 	s.startedAt = time.Now()
 	if err := s.opampSrv.Start(settings); err != nil {
 		s.logger.With("err", err.Error()).Error("failed to start opamp server")
@@ -205,7 +177,6 @@ func (s *Server) OnConnecting(req *http.Request) types.ConnectionResponse {
 		s.collectorConfigs,
 		s.nameGen,
 		principal,
-		s.credentialStore,
 		s.collectorCAPEM,
 		s.tracerProvider.Tracer("github.com/otelfleet/otelfleet/opamp"),
 	)

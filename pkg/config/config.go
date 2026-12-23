@@ -25,7 +25,6 @@ type Config struct {
 	GatewayAdvertiseAddr string            `yaml:"gateway_advertise_addr"`
 	HttpListenNetwork    string            `yaml:"http_listen_network"`
 	GRPCListenAddr       string            `yaml:"grpc_listen_addr"`
-	Certificates         *CertConfig       `yaml:"certs,omitempty"`
 	StorageConfig        *StorageConfig    `yaml:"storage,omitempty"`
 	UI                   *UIConfig         `yaml:"ui,omitempty"`
 	OTLP                 *OTLPConfig       `yaml:"otlp,omitempty"`
@@ -110,14 +109,7 @@ func (c *Config) Sanitize() {
 	}
 }
 
-func (c *Config) TLSEnabled() bool {
-	return c.Certificates != nil
-}
-
 func (c *Config) GatewayScheme() string {
-	if c.TLSEnabled() {
-		return "https"
-	}
 	return "http"
 }
 
@@ -173,11 +165,6 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("opamp: %w", err)
 		}
 	}
-	if c.Certificates != nil {
-		if err := c.Certificates.Validate(); err != nil {
-			return err
-		}
-	}
 	if c.Auth != nil {
 		if err := c.Auth.Validate(); err != nil {
 			return fmt.Errorf("auth: %w", err)
@@ -217,55 +204,6 @@ func (c *LogConfig) Validate() error {
 		"none",
 	}, c.Format) {
 		return fmt.Errorf("invalid log format : %s", c.Format)
-	}
-	return nil
-}
-
-type CertConfig struct {
-	Server     ServerCertConfig    `yaml:"server"`
-	Collectors CollectorCertConfig `yaml:"collectors"`
-}
-
-func (c *CertConfig) Validate() error {
-	if err := c.Server.Validate(); err != nil {
-		return err
-	}
-	if err := c.Collectors.Validate(); err != nil {
-		return err
-	}
-	return nil
-}
-
-type ServerCertConfig struct {
-	CertFile string `yaml:"cert_file"`
-	KeyFile  string `yaml:"key_file"`
-	// CaCertFile supplies the required public server trust roots to agents.
-	CaCertFile string `yaml:"ca_cert_file"`
-}
-
-func (c *ServerCertConfig) Validate() error {
-	if c.CertFile == "" || c.KeyFile == "" || c.CaCertFile == "" {
-		return errors.New("server certificate, key, and CA certificate are required")
-	}
-	return nil
-}
-
-type CollectorCertConfig struct {
-	CaCertFile  string        `yaml:"ca_cert_file"`
-	CaKeyFile   string        `yaml:"ca_key_file"`
-	ValidFor    time.Duration `yaml:"valid_for"`
-	RenewBefore time.Duration `yaml:"renew_before"`
-}
-
-func (c *CollectorCertConfig) Validate() error {
-	if c.CaCertFile == "" || c.CaKeyFile == "" {
-		return errors.New("collector CA certificate and key are required")
-	}
-	if c.ValidFor <= 0 {
-		return errors.New("collector certificate valid_for must be positive")
-	}
-	if c.RenewBefore <= 0 || c.RenewBefore >= c.ValidFor {
-		return errors.New("renew_before must be positive and less than valid_for")
 	}
 	return nil
 }

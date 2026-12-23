@@ -129,7 +129,6 @@ func (o *OtelFleet) setupModuleManager() error {
 			o.cfg.OTLP,
 			o.cfg.OpAMP,
 			o.deployMgr,
-			o.cfg.Certificates,
 			o.autenticator,
 			o.tracers.Provider(su.OpAmp),
 		)
