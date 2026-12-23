@@ -13,13 +13,11 @@ import (
 	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/open-telemetry/opamp-go/server/types"
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
-	eventv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
 	resourcesv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/auth/creds"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
-	"github.com/otelfleet/otelfleet/pkg/event"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
 	"github.com/otelfleet/otelfleet/pkg/router"
 	services_int "github.com/otelfleet/otelfleet/pkg/services"
@@ -29,7 +27,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/util"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 	"github.com/otelfleet/otelfleet/pkg/util/opamputil"
-	"github.com/otelfleet/otelfleet/pkg/util/protoutil"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -65,8 +62,6 @@ type CollectorHandler struct {
 	otlpServerAddr string
 	otlpConfig     *config.OTLPConfig
 
-	reporter event.EventSink
-
 	nameGen util.NameGenerator
 
 	// small optimization to prevent duplicate puts to the KV store.
@@ -87,7 +82,6 @@ func NewCollectorHandler(
 	otlpConfig *config.OTLPConfig,
 	mgr deployment.Manager,
 	collectorConfigs object.KeyValue[*resourcesv1alpha1.CollectorConfig],
-	reporter event.EventSink,
 	nameGen util.NameGenerator,
 	principal authenticator.Connection,
 	credentials creds.Store,
@@ -104,7 +98,6 @@ func NewCollectorHandler(
 		otlpConfig:           otlpConfig,
 		mgr:                  mgr,
 		collectorConfigs:     collectorConfigs,
-		reporter:             reporter,
 		nameGen:              nameGen,
 		principal:            principal,
 		agentCA:              agentCa,
@@ -145,7 +138,6 @@ func (s *CollectorHandler) OnMessage(ctx context.Context, conn types.Connection,
 		if msg := s.bootstrap(ctx, logger, instanceUID, message); msg != nil {
 			return msg
 		}
-		s.reportInfo(ctx, "connected")
 	}
 	resp := &protobufs.ServerToAgent{
 		InstanceUid: message.InstanceUid,
@@ -356,7 +348,6 @@ func (s *CollectorHandler) OnConnectionClose(conn types.Connection) {
 	remoteAddr := conn.Connection().RemoteAddr().String()
 	logger := s.logger.With("remote_addr", remoteAddr)
 	logger.Info("collector disconnected")
-	s.reportError(context.TODO(), fmt.Sprintf("disconnected : %s", remoteAddr))
 
 	if s.collectorID == nil {
 		return
@@ -468,10 +459,6 @@ func (s *CollectorHandler) checkForConfigUpdate(ctx context.Context, agentID str
 	resolved, err := s.constructConfig(ctx)
 	if err != nil {
 		logger.With("err", err).Error("failed to construct config")
-		s.reportError(ctx, "config sync: failed to get assigned config", &eventv1alpha1.EventRef{
-			TypeUrl: protoutil.GetTypeURL(&resourcesv1alpha1.CollectorConfig{}),
-			Key:     resolved.configRef,
-		})
 		return nil
 	}
 	expectedHash := s.calculateHash(resolved.configMap)
@@ -480,15 +467,6 @@ func (s *CollectorHandler) checkForConfigUpdate(ctx context.Context, agentID str
 	if bytes.Equal(expectedHash, s.appliedConfigHash(ctx, msg)) {
 		logger.Debug("remote collector config up-to-date")
 		return nil
-	}
-	if resolved.fallback {
-		s.reportWarn(ctx, "config sync: no configurations")
-
-	} else {
-		s.reportInfo(ctx, "config sync: assigned config", &eventv1alpha1.EventRef{
-			TypeUrl: protoutil.GetTypeURL(&resourcesv1alpha1.CollectorConfig{}),
-			Key:     resolved.configRef,
-		})
 	}
 
 	logger.Info("pushing remote config to collector", "expected_hash", fmt.Sprintf("%x", expectedHash))

@@ -15,13 +15,11 @@ import (
 	"github.com/grafana/dskit/services"
 	"github.com/open-telemetry/opamp-go/server"
 	"github.com/open-telemetry/opamp-go/server/types"
-	"github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
 	resourcesv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/auth/creds"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
-	"github.com/otelfleet/otelfleet/pkg/event"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
 	"github.com/otelfleet/otelfleet/pkg/services/opamp/handler"
 	opampsync "github.com/otelfleet/otelfleet/pkg/services/opamp/sync"
@@ -63,7 +61,6 @@ type Server struct {
 	reconnect reconnectGrace
 	services.Service
 	otlpConfig *config.OTLPConfig
-	reporter   event.EventSink
 
 	nameGen util.NameGenerator
 
@@ -80,7 +77,6 @@ func NewServer(
 	otlpConfig *config.OTLPConfig,
 	opampConfig *config.OpAMPConfig,
 	deployMgr deployment.Manager,
-	reporter event.EventSink,
 	certConfig *config.CertConfig,
 	authenticator authenticator.Authenticator,
 	tracerProvider trace.TracerProvider,
@@ -104,7 +100,6 @@ func NewServer(
 			Storage:        resourceStorage,
 			Interval:       opampsync.DefaultConfigFilterSyncInterval,
 		}),
-		reporter:      reporter,
 		nameGen:       *util.NewNameGenerator(nil),
 		authenticator: authenticator,
 		reconnect: reconnectGrace{
@@ -192,9 +187,6 @@ func (s *Server) OnConnecting(req *http.Request) types.ConnectionResponse {
 	principal, err := s.authenticator.AuthenticateRequest(ctx, req)
 	if err != nil {
 		span.SetStatus(otelcode.Error, "Rejected")
-		s.reporter.Error(req.Context(), []*v1alpha1.EventRef{}, &v1alpha1.EventDetails{
-			Reason: fmt.Sprintf("rejected agent connection %s : %s", req.RemoteAddr, err.Error()),
-		})
 		return types.ConnectionResponse{
 			Accept: false,
 		}
@@ -211,7 +203,6 @@ func (s *Server) OnConnecting(req *http.Request) types.ConnectionResponse {
 		s.otlpConfig,
 		s.deployMgr,
 		s.collectorConfigs,
-		s.reporter,
 		s.nameGen,
 		principal,
 		s.credentialStore,

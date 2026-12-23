@@ -11,7 +11,6 @@ import (
 	"github.com/grafana/dskit/services"
 	authv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
-	eventv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/auth/session"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
@@ -19,7 +18,6 @@ import (
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/services/authorization"
 	deployment_svc "github.com/otelfleet/otelfleet/pkg/services/deployment"
-	"github.com/otelfleet/otelfleet/pkg/services/event"
 	"github.com/otelfleet/otelfleet/pkg/services/lsp"
 	"github.com/otelfleet/otelfleet/pkg/services/opamp"
 	"github.com/otelfleet/otelfleet/pkg/services/otlp"
@@ -36,8 +34,6 @@ import (
 	"github.com/samber/lo"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
-
-	eventsink "github.com/otelfleet/otelfleet/pkg/event"
 )
 
 func (o *OtelFleet) configureExtensions(name su.Module, svc services.Service) {
@@ -133,7 +129,6 @@ func (o *OtelFleet) setupModuleManager() error {
 			o.cfg.OTLP,
 			o.cfg.OpAMP,
 			o.deployMgr,
-			eventsink.NewEventSink(object.NewKeyValueAdapter[*eventv1alpha1.Event](o.store.Schema()), eventsink.GroupCollector),
 			o.cfg.Certificates,
 			o.autenticator,
 			o.tracers.Provider(su.OpAmp),
@@ -250,15 +245,6 @@ func (o *OtelFleet) setupModuleManager() error {
 		return resourceSvc, nil
 	})
 
-	o.RegisterModule(su.Events, func() (services.Service, error) {
-		// FIXME: for now let's put the event querier on the same API
-		// path as generic control plane resources API.
-		eventSvc := event.NewServer(
-			object.NewKeyValueAdapter[*eventv1alpha1.Event](o.store.Schema()),
-		)
-		return eventSvc, nil
-	})
-
 	o.RegisterModule(su.LSP, func() (services.Service, error) {
 		lspService := lsp.NewLSPServer(
 			o.logger.With("service", "lsp"),
@@ -298,7 +284,7 @@ func (o *OtelFleet) setupModuleManager() error {
 			su.Gateway, su.UI,
 		},
 		su.Gateway: {
-			su.Authorization, su.OpAmp, su.DeploymentManager, su.OTLP, su.Resource, su.Events, su.LSP,
+			su.Authorization, su.OpAmp, su.DeploymentManager, su.OTLP, su.Resource, su.LSP,
 		},
 		su.ServerService:     {},
 		su.Authorization:     {su.Authenticate, su.ApiToken, su.ServerService},
@@ -307,7 +293,6 @@ func (o *OtelFleet) setupModuleManager() error {
 		su.Storage:           {su.ServerService},
 		su.DeploymentManager: {su.ServerService, su.Storage, su.OpAmp},
 		su.OpAmp:             {su.Authorization, su.ServerService, su.Storage},
-		su.Events:            {su.ServerService, su.Storage},
 		su.Resource:          {su.ServerService, su.Storage},
 		su.UI:                {su.ServerService, su.Authenticate},
 		su.OTLP:              {su.Authorization, su.ServerService, su.Storage, su.MetricsPlugin, su.LogsPlugin, su.TracesPlugin, su.Validation},
