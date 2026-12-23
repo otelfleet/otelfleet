@@ -31,7 +31,6 @@ func TestRouter_Matching(t *testing.T) {
 			Name: "matcher",
 			Filters: []*commonv1alpha1.LabelFilter{
 				{
-					Type: commonv1alpha1.LabelType_LabelTypeIdentifying,
 					Filters: []*commonv1alpha1.KeyPairFilter{
 						{
 							MatchType: commonv1alpha1.MatchType_MATCH_TYPE_EQ,
@@ -49,43 +48,29 @@ func TestRouter_Matching(t *testing.T) {
 
 	type testcase struct {
 		name    string
-		labels  router.CollectorLabels
+		labels  map[string]string
 		wantRef string
 	}
 
 	tcs := []testcase{
 		{
 			name:    "no matchers",
-			labels:  router.CollectorLabels{},
+			labels:  map[string]string{},
 			wantRef: "default_foo",
 		},
 		{
-			name: "identifying label matches",
-			labels: router.CollectorLabels{
-				Identifying: map[string]string{"foo": "bar"},
-			},
+			name:    "label matches",
+			labels:  map[string]string{"foo": "bar"},
 			wantRef: "nested_foo",
 		},
 		{
-			name: "right key wrong value",
-			labels: router.CollectorLabels{
-				Identifying: map[string]string{"foo": "baz"},
-			},
+			name:    "right key wrong value",
+			labels:  map[string]string{"foo": "baz"},
 			wantRef: "default_foo",
 		},
 		{
-			name: "right pair in the wrong label bucket",
-			labels: router.CollectorLabels{
-				NonIdentifying: map[string]string{"foo": "bar"},
-				Otelfleet:      map[string]string{"foo": "bar"},
-			},
-			wantRef: "default_foo",
-		},
-		{
-			name: "unrelated labels present",
-			labels: router.CollectorLabels{
-				Identifying: map[string]string{"other": "bar"},
-			},
+			name:    "unrelated labels present",
+			labels:  map[string]string{"other": "bar"},
 			wantRef: "default_foo",
 		},
 	}
@@ -101,9 +86,8 @@ func TestRouter_Matching(t *testing.T) {
 
 }
 
-func filter(lt commonv1alpha1.LabelType, mt commonv1alpha1.MatchType, key, value string) *commonv1alpha1.LabelFilter {
+func filter(mt commonv1alpha1.MatchType, key, value string) *commonv1alpha1.LabelFilter {
 	return &commonv1alpha1.LabelFilter{
-		Type: lt,
 		Filters: []*commonv1alpha1.KeyPairFilter{
 			{
 				MatchType: mt,
@@ -115,10 +99,6 @@ func filter(lt commonv1alpha1.LabelType, mt commonv1alpha1.MatchType, key, value
 
 func TestRouter_MatchingTree(t *testing.T) {
 	const (
-		identifying    = commonv1alpha1.LabelType_LabelTypeIdentifying
-		nonIdentifying = commonv1alpha1.LabelType_LabelTypeNonIdentifying
-		otelfleet      = commonv1alpha1.LabelType_LabelTypeOtelfleet
-
 		eq  = commonv1alpha1.MatchType_MATCH_TYPE_EQ
 		neq = commonv1alpha1.MatchType_MATCH_TYPE_NEQ
 		re  = commonv1alpha1.MatchType_MATCH_TYPE_RE
@@ -129,12 +109,12 @@ func TestRouter_MatchingTree(t *testing.T) {
 		Defs: []*v1alpha1.Route{
 			{
 				Name:      "shared",
-				Filters:   []*commonv1alpha1.LabelFilter{filter(identifying, eq, "k6", "v6")},
+				Filters:   []*commonv1alpha1.LabelFilter{filter(eq, "k6", "v6")},
 				ConfigRef: "shared_cfg",
 				Routes: []*v1alpha1.Route{
 					{
 						Name:      "shared_child",
-						Filters:   []*commonv1alpha1.LabelFilter{filter(identifying, eq, "k6", "v7")},
+						Filters:   []*commonv1alpha1.LabelFilter{filter(eq, "k6", "v7")},
 						ConfigRef: "shared_child_cfg",
 					},
 				},
@@ -142,30 +122,25 @@ func TestRouter_MatchingTree(t *testing.T) {
 		},
 		Root: &v1alpha1.Route{
 			Name:      "root",
-			Filters:   []*commonv1alpha1.LabelFilter{filter(identifying, eq, "k1", "v1")},
+			Filters:   []*commonv1alpha1.LabelFilter{filter(eq, "k1", "v1")},
 			ConfigRef: "root_cfg",
 			Routes: []*v1alpha1.Route{
 				{
 					Name:      "regex",
-					Filters:   []*commonv1alpha1.LabelFilter{filter(identifying, re, "k2", `^v2-\d+$`)},
+					Filters:   []*commonv1alpha1.LabelFilter{filter(re, "k2", `^v2-\d+$`)},
 					ConfigRef: "regex_cfg",
 				},
 				{
 					Name: "conjunction",
 					Filters: []*commonv1alpha1.LabelFilter{
-						filter(identifying, eq, "k3", "v3"),
-						filter(otelfleet, eq, "k4", "v4"),
+						filter(eq, "k3", "v3"),
+						filter(eq, "k4", "v4"),
 					},
 					ConfigRef: "conjunction_cfg",
 				},
 				{
-					Name:      "otelfleet_bucket",
-					Filters:   []*commonv1alpha1.LabelFilter{filter(otelfleet, eq, "k1", "v1")},
-					ConfigRef: "otelfleet_cfg",
-				},
-				{
 					Name:      "no_config_ref",
-					Filters:   []*commonv1alpha1.LabelFilter{filter(identifying, eq, "k5", "v5")},
+					Filters:   []*commonv1alpha1.LabelFilter{filter(eq, "k5", "v5")},
 					ConfigRef: "",
 				},
 				{
@@ -174,7 +149,7 @@ func TestRouter_MatchingTree(t *testing.T) {
 				},
 				{
 					Name:      "negated",
-					Filters:   []*commonv1alpha1.LabelFilter{filter(nonIdentifying, neq, "k7", "v8")},
+					Filters:   []*commonv1alpha1.LabelFilter{filter(neq, "k7", "v8")},
 					ConfigRef: "negated_cfg",
 				},
 			},
@@ -186,112 +161,70 @@ func TestRouter_MatchingTree(t *testing.T) {
 
 	type testcase struct {
 		name    string
-		labels  router.CollectorLabels
+		labels  map[string]string
 		wantRef string
 	}
 
-	// the last child matches k7 != v8, so cases that should not reach it carry k7=v8
-	blockNegated := map[string]string{"k7": "v8"}
-
+	// The last child matches k7 != v8, so cases that should not reach it carry k7=v8.
 	tcs := []testcase{
 		{
-			name: "deepest match wins over the root",
-			labels: router.CollectorLabels{
-				Identifying:    map[string]string{"k1": "v1", "k2": "v2-01"},
-				NonIdentifying: blockNegated,
-			},
+			name:    "deepest match wins over the root",
+			labels:  map[string]string{"k1": "v1", "k2": "v2-01", "k7": "v8"},
 			wantRef: "regex_cfg",
 		},
 		{
-			name: "root matches when no child does",
-			labels: router.CollectorLabels{
-				Identifying:    map[string]string{"k1": "v1"},
-				NonIdentifying: blockNegated,
-			},
+			name:    "root matches when no child does",
+			labels:  map[string]string{"k1": "v1", "k7": "v8"},
 			wantRef: "root_cfg",
 		},
 		{
-			name: "regex child",
-			labels: router.CollectorLabels{
-				Identifying:    map[string]string{"k2": "v2-01"},
-				NonIdentifying: blockNegated,
-			},
+			name:    "regex child",
+			labels:  map[string]string{"k2": "v2-01", "k7": "v8"},
 			wantRef: "regex_cfg",
 		},
 		{
-			name: "regex child anchored, no partial match",
-			labels: router.CollectorLabels{
-				Identifying:    map[string]string{"k2": "xx-v2-01-yy"},
-				NonIdentifying: blockNegated,
-			},
+			name:    "regex child anchored, no partial match",
+			labels:  map[string]string{"k2": "xx-v2-01-yy", "k7": "v8"},
 			wantRef: "default_cfg",
 		},
 		{
-			name: "filters on one route are ANDed",
-			labels: router.CollectorLabels{
-				Identifying:    map[string]string{"k3": "v3"},
-				NonIdentifying: blockNegated,
-				Otelfleet:      map[string]string{"k4": "v4"},
-			},
+			name:    "filters on one route are ANDed",
+			labels:  map[string]string{"k3": "v3", "k7": "v8", "k4": "v4"},
 			wantRef: "conjunction_cfg",
 		},
 		{
-			name: "one half of the conjunction is not enough",
-			labels: router.CollectorLabels{
-				Identifying:    map[string]string{"k3": "v3"},
-				NonIdentifying: blockNegated,
-			},
+			name:    "one half of the conjunction is not enough",
+			labels:  map[string]string{"k3": "v3", "k7": "v8"},
 			wantRef: "default_cfg",
 		},
 		{
-			name: "otelfleet bucket is matched separately from identifying",
-			labels: router.CollectorLabels{
-				NonIdentifying: blockNegated,
-				Otelfleet:      map[string]string{"k1": "v1"},
-			},
-			wantRef: "otelfleet_cfg",
-		},
-		{
-			name: "matching route with no config_ref does not fall back to the default",
-			labels: router.CollectorLabels{
-				Identifying:    map[string]string{"k5": "v5"},
-				NonIdentifying: blockNegated,
-			},
+			name:    "matching route with no config_ref does not fall back to the default",
+			labels:  map[string]string{"k5": "v5", "k7": "v8"},
 			wantRef: "",
 		},
 		{
-			name: "route expanded from a def",
-			labels: router.CollectorLabels{
-				Identifying:    map[string]string{"k6": "v6"},
-				NonIdentifying: blockNegated,
-			},
+			name:    "route expanded from a def",
+			labels:  map[string]string{"k6": "v6", "k7": "v8"},
 			wantRef: "shared_cfg",
 		},
 		{
-			name: "child of a route expanded from a def",
-			labels: router.CollectorLabels{
-				Identifying:    map[string]string{"k6": "v7"},
-				NonIdentifying: blockNegated,
-			},
+			name:    "child of a route expanded from a def",
+			labels:  map[string]string{"k6": "v7", "k7": "v8"},
 			wantRef: "shared_child_cfg",
 		},
 		{
-			name: "negated match, key present with another value",
-			labels: router.CollectorLabels{
-				NonIdentifying: map[string]string{"k7": "v9"},
-			},
+			name:    "negated match, key present with another value",
+			labels:  map[string]string{"k7": "v9"},
 			wantRef: "negated_cfg",
 		},
 		{
-			name: "negated match, key equal",
-			labels: router.CollectorLabels{
-				NonIdentifying: blockNegated,
-			},
+			name:    "negated match, key equal",
+			labels:  map[string]string{"k7": "v8"},
 			wantRef: "default_cfg",
 		},
 		{
 			name:    "negated match, key absent",
-			labels:  router.CollectorLabels{},
+			labels:  map[string]string{},
 			wantRef: "default_cfg",
 		},
 	}
@@ -315,7 +248,6 @@ func TestRouter_Invalid(t *testing.T) {
 				Name: "foo",
 				Filters: []*commonv1alpha1.LabelFilter{
 					{
-						Type: commonv1alpha1.LabelType_LabelTypeIdentifying,
 						Filters: []*commonv1alpha1.KeyPairFilter{
 							{
 								MatchType: commonv1alpha1.MatchType_MATCH_TYPE_RE,
@@ -468,7 +400,6 @@ func TestRouter_MatchResult(t *testing.T) {
 			ConfigRef: "root_cfg",
 			Filters: []*commonv1alpha1.LabelFilter{
 				{
-					Type: commonv1alpha1.LabelType_LabelTypeOtelfleet,
 					Filters: []*commonv1alpha1.KeyPairFilter{
 						{
 							MatchType: commonv1alpha1.MatchType_MATCH_TYPE_EQ,
@@ -483,7 +414,6 @@ func TestRouter_MatchResult(t *testing.T) {
 					ConfigRef: "other_cfg",
 					Filters: []*commonv1alpha1.LabelFilter{
 						{
-							Type: commonv1alpha1.LabelType_LabelTypeOtelfleet,
 							Filters: []*commonv1alpha1.KeyPairFilter{
 								{
 									MatchType: commonv1alpha1.MatchType_MATCH_TYPE_EQ,
@@ -498,7 +428,6 @@ func TestRouter_MatchResult(t *testing.T) {
 					ConfigRef: "eu_cfg",
 					Filters: []*commonv1alpha1.LabelFilter{
 						{
-							Type: commonv1alpha1.LabelType_LabelTypeNonIdentifying,
 							Filters: []*commonv1alpha1.KeyPairFilter{
 								{
 									MatchType: commonv1alpha1.MatchType_MATCH_TYPE_EQ,
@@ -516,9 +445,7 @@ func TestRouter_MatchResult(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("nested route", func(t *testing.T) {
-		res := m.Match(t.Context(), router.CollectorLabels{
-			NonIdentifying: map[string]string{"host.name": "eu-1"},
-		})
+		res := m.Match(t.Context(), map[string]string{"host.name": "eu-1"})
 		assert.True(t, res.Matched)
 		assert.Equal(t, "eu_cfg", res.ConfigRef)
 		assert.Equal(t, []string{"root", "eu"}, res.Path)
@@ -526,9 +453,7 @@ func TestRouter_MatchResult(t *testing.T) {
 	})
 
 	t.Run("root route", func(t *testing.T) {
-		res := m.Match(t.Context(), router.CollectorLabels{
-			Otelfleet: map[string]string{"env": "prod"},
-		})
+		res := m.Match(t.Context(), map[string]string{"env": "prod"})
 		assert.True(t, res.Matched)
 		assert.Equal(t, "root_cfg", res.ConfigRef)
 		assert.Equal(t, []string{"root"}, res.Path)
@@ -536,9 +461,25 @@ func TestRouter_MatchResult(t *testing.T) {
 	})
 
 	t.Run("no match falls back to the default", func(t *testing.T) {
-		res := m.Match(t.Context(), router.CollectorLabels{})
+		res := m.Match(t.Context(), map[string]string{})
 		assert.False(t, res.Matched)
 		assert.Equal(t, "default", res.ConfigRef)
 		assert.Empty(t, res.Path)
 	})
+}
+
+func TestCollectorLabels_AsLabels(t *testing.T) {
+	labels := router.CollectorLabels{
+		Identifying:    map[string]string{"shared": "identifying", "a": "1"},
+		NonIdentifying: map[string]string{"shared": "non_identifying", "b": "2", "c": "non_identifying"},
+		Otelfleet:      map[string]string{"shared": "otelfleet", "c": "otelfleet", "d": "4"},
+	}
+
+	assert.Equal(t, map[string]string{
+		"shared": "identifying",
+		"a":      "1",
+		"b":      "2",
+		"c":      "non_identifying",
+		"d":      "4",
+	}, labels.AsLabels())
 }

@@ -73,60 +73,6 @@ func (MatchType) EnumDescriptor() ([]byte, []int) {
 	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{0}
 }
 
-type LabelType int32
-
-const (
-	// For user configured labels on a collector instance
-	LabelType_LabelTypeOtelfleet LabelType = 0
-	// For runtime information reported by the opamp supervisor,
-	// related to the collector distribution
-	LabelType_LabelTypeIdentifying LabelType = 1
-	// For runtime information reported by the opamp supervisor,
-	// related to the host information or other
-	LabelType_LabelTypeNonIdentifying LabelType = 2
-)
-
-// Enum value maps for LabelType.
-var (
-	LabelType_name = map[int32]string{
-		0: "LabelTypeOtelfleet",
-		1: "LabelTypeIdentifying",
-		2: "LabelTypeNonIdentifying",
-	}
-	LabelType_value = map[string]int32{
-		"LabelTypeOtelfleet":      0,
-		"LabelTypeIdentifying":    1,
-		"LabelTypeNonIdentifying": 2,
-	}
-)
-
-func (x LabelType) Enum() *LabelType {
-	p := new(LabelType)
-	*p = x
-	return p
-}
-
-func (x LabelType) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (LabelType) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_api_common_v1alpha1_common_proto_enumTypes[1].Descriptor()
-}
-
-func (LabelType) Type() protoreflect.EnumType {
-	return &file_pkg_api_common_v1alpha1_common_proto_enumTypes[1]
-}
-
-func (x LabelType) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use LabelType.Descriptor instead.
-func (LabelType) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{1}
-}
-
 type VersionOrdering int32
 
 const (
@@ -154,11 +100,11 @@ func (x VersionOrdering) String() string {
 }
 
 func (VersionOrdering) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_api_common_v1alpha1_common_proto_enumTypes[2].Descriptor()
+	return file_pkg_api_common_v1alpha1_common_proto_enumTypes[1].Descriptor()
 }
 
 func (VersionOrdering) Type() protoreflect.EnumType {
-	return &file_pkg_api_common_v1alpha1_common_proto_enumTypes[2]
+	return &file_pkg_api_common_v1alpha1_common_proto_enumTypes[1]
 }
 
 func (x VersionOrdering) Number() protoreflect.EnumNumber {
@@ -167,7 +113,7 @@ func (x VersionOrdering) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use VersionOrdering.Descriptor instead.
 func (VersionOrdering) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{2}
+	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{1}
 }
 
 type Label struct {
@@ -224,8 +170,7 @@ func (x *Label) GetValue() string {
 
 type LabelFilter struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Type          LabelType              `protobuf:"varint,1,opt,name=type,proto3,enum=common.v1alpha1.LabelType" json:"type,omitempty"`
-	Filters       []*KeyPairFilter       `protobuf:"bytes,2,rep,name=filters,proto3" json:"filters,omitempty"`
+	Filters       []*KeyPairFilter       `protobuf:"bytes,1,rep,name=filters,proto3" json:"filters,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -258,13 +203,6 @@ func (x *LabelFilter) ProtoReflect() protoreflect.Message {
 // Deprecated: Use LabelFilter.ProtoReflect.Descriptor instead.
 func (*LabelFilter) Descriptor() ([]byte, []int) {
 	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *LabelFilter) GetType() LabelType {
-	if x != nil {
-		return x.Type
-	}
-	return LabelType_LabelTypeOtelfleet
 }
 
 func (x *LabelFilter) GetFilters() []*KeyPairFilter {
@@ -497,10 +435,9 @@ const file_pkg_api_common_v1alpha1_common_proto_rawDesc = "" +
 	"$pkg/api/common/v1alpha1/common.proto\x12\x0fcommon.v1alpha1\"/\n" +
 	"\x05Label\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"w\n" +
-	"\vLabelFilter\x12.\n" +
-	"\x04type\x18\x01 \x01(\x0e2\x1a.common.v1alpha1.LabelTypeR\x04type\x128\n" +
-	"\afilters\x18\x02 \x03(\v2\x1e.common.v1alpha1.KeyPairFilterR\afilters\"x\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"G\n" +
+	"\vLabelFilter\x128\n" +
+	"\afilters\x18\x01 \x03(\v2\x1e.common.v1alpha1.KeyPairFilterR\afilters\"x\n" +
 	"\rKeyPairFilter\x129\n" +
 	"\n" +
 	"match_type\x18\x01 \x01(\x0e2\x1a.common.v1alpha1.MatchTypeR\tmatchType\x12,\n" +
@@ -523,11 +460,7 @@ const file_pkg_api_common_v1alpha1_common_proto_rawDesc = "" +
 	"\rMATCH_TYPE_EQ\x10\x00\x12\x12\n" +
 	"\x0eMATCH_TYPE_NEQ\x10\x01\x12\x11\n" +
 	"\rMATCH_TYPE_RE\x10\x02\x12\x12\n" +
-	"\x0eMATCH_TYPE_NRE\x10\x03*Z\n" +
-	"\tLabelType\x12\x16\n" +
-	"\x12LabelTypeOtelfleet\x10\x00\x12\x18\n" +
-	"\x14LabelTypeIdentifying\x10\x01\x12\x1b\n" +
-	"\x17LabelTypeNonIdentifying\x10\x02*.\n" +
+	"\x0eMATCH_TYPE_NRE\x10\x03*.\n" +
 	"\x0fVersionOrdering\x12\x1b\n" +
 	"\x17VERSION_ORDERING_SEMVER\x10\x00B8Z6github.com/otelfleet/otelfleet/pkg/api/common/v1alpha1b\x06proto3"
 
@@ -543,31 +476,29 @@ func file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP() []byte {
 	return file_pkg_api_common_v1alpha1_common_proto_rawDescData
 }
 
-var file_pkg_api_common_v1alpha1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_pkg_api_common_v1alpha1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_pkg_api_common_v1alpha1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_pkg_api_common_v1alpha1_common_proto_goTypes = []any{
 	(MatchType)(0),              // 0: common.v1alpha1.MatchType
-	(LabelType)(0),              // 1: common.v1alpha1.LabelType
-	(VersionOrdering)(0),        // 2: common.v1alpha1.VersionOrdering
-	(*Label)(nil),               // 3: common.v1alpha1.Label
-	(*LabelFilter)(nil),         // 4: common.v1alpha1.LabelFilter
-	(*KeyPairFilter)(nil),       // 5: common.v1alpha1.KeyPairFilter
-	(*CompatibilityMatrix)(nil), // 6: common.v1alpha1.CompatibilityMatrix
-	(*VersionConstraits)(nil),   // 7: common.v1alpha1.VersionConstraits
-	(*Reference)(nil),           // 8: common.v1alpha1.Reference
+	(VersionOrdering)(0),        // 1: common.v1alpha1.VersionOrdering
+	(*Label)(nil),               // 2: common.v1alpha1.Label
+	(*LabelFilter)(nil),         // 3: common.v1alpha1.LabelFilter
+	(*KeyPairFilter)(nil),       // 4: common.v1alpha1.KeyPairFilter
+	(*CompatibilityMatrix)(nil), // 5: common.v1alpha1.CompatibilityMatrix
+	(*VersionConstraits)(nil),   // 6: common.v1alpha1.VersionConstraits
+	(*Reference)(nil),           // 7: common.v1alpha1.Reference
 }
 var file_pkg_api_common_v1alpha1_common_proto_depIdxs = []int32{
-	1, // 0: common.v1alpha1.LabelFilter.type:type_name -> common.v1alpha1.LabelType
-	5, // 1: common.v1alpha1.LabelFilter.filters:type_name -> common.v1alpha1.KeyPairFilter
-	0, // 2: common.v1alpha1.KeyPairFilter.match_type:type_name -> common.v1alpha1.MatchType
-	3, // 3: common.v1alpha1.KeyPairFilter.label:type_name -> common.v1alpha1.Label
-	7, // 4: common.v1alpha1.CompatibilityMatrix.constraints:type_name -> common.v1alpha1.VersionConstraits
-	2, // 5: common.v1alpha1.VersionConstraits.ordering:type_name -> common.v1alpha1.VersionOrdering
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	4, // 0: common.v1alpha1.LabelFilter.filters:type_name -> common.v1alpha1.KeyPairFilter
+	0, // 1: common.v1alpha1.KeyPairFilter.match_type:type_name -> common.v1alpha1.MatchType
+	2, // 2: common.v1alpha1.KeyPairFilter.label:type_name -> common.v1alpha1.Label
+	6, // 3: common.v1alpha1.CompatibilityMatrix.constraints:type_name -> common.v1alpha1.VersionConstraits
+	1, // 4: common.v1alpha1.VersionConstraits.ordering:type_name -> common.v1alpha1.VersionOrdering
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_pkg_api_common_v1alpha1_common_proto_init() }
@@ -581,7 +512,7 @@ func file_pkg_api_common_v1alpha1_common_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_api_common_v1alpha1_common_proto_rawDesc), len(file_pkg_api_common_v1alpha1_common_proto_rawDesc)),
-			NumEnums:      3,
+			NumEnums:      2,
 			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,

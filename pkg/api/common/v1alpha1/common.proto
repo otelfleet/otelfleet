@@ -8,8 +8,7 @@ message Label {
 }
 
 message LabelFilter {
-    LabelType type = 1;
-    repeated KeyPairFilter filters = 2;
+    repeated KeyPairFilter filters = 1;
 }
 
 message KeyPairFilter {
@@ -24,18 +23,6 @@ enum MatchType {
     MATCH_TYPE_NRE = 3;
 
 }
-
-enum LabelType {
-    // For user configured labels on a collector instance
-    LabelTypeOtelfleet = 0;
-    // For runtime information reported by the opamp supervisor,
-    // related to the collector distribution
-    LabelTypeIdentifying = 1;
-    // For runtime information reported by the opamp supervisor,
-    // related to the host information or other
-    LabelTypeNonIdentifying = 2;
-}
-
 
 enum VersionOrdering {
     VERSION_ORDERING_SEMVER = 0;

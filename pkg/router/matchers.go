@@ -2,31 +2,16 @@ package router
 
 import (
 	"context"
-	"fmt"
 	"regexp"
 
 	"github.com/otelfleet/otelfleet/pkg/api/common/v1alpha1"
 )
 
 type compiledMatcher struct {
-	labelType v1alpha1.LabelType
-	key       string
-	value     string
-	re        *regexp.Regexp
-	negate    bool
-}
-
-func (c compiledMatcher) Match(ctx context.Context, labels CollectorLabels) bool {
-	switch c.labelType {
-	case v1alpha1.LabelType_LabelTypeIdentifying:
-		return c.matchLabels(ctx, labels.Identifying)
-	case v1alpha1.LabelType_LabelTypeNonIdentifying:
-		return c.matchLabels(ctx, labels.NonIdentifying)
-	case v1alpha1.LabelType_LabelTypeOtelfleet:
-		return c.matchLabels(ctx, labels.Otelfleet)
-	default:
-		panic(fmt.Sprintf("unhandled label type : %T", c.labelType))
-	}
+	key    string
+	value  string
+	re     *regexp.Regexp
+	negate bool
 }
 
 func (c compiledMatcher) withNegate(in bool) bool {
@@ -36,7 +21,7 @@ func (c compiledMatcher) withNegate(in bool) bool {
 	return in
 }
 
-func (c compiledMatcher) matchLabels(_ context.Context, labels map[string]string) bool {
+func (c compiledMatcher) Match(_ context.Context, labels map[string]string) bool {
 	val, ok := labels[c.key]
 	if !ok {
 		return false
@@ -51,8 +36,7 @@ func compileMatcher(pb *v1alpha1.LabelFilter) ([]compiledMatcher, error) {
 	ret := make([]compiledMatcher, len(pb.GetFilters()))
 	for idx, filter := range pb.GetFilters() {
 		c := compiledMatcher{
-			labelType: pb.Type,
-			key:       filter.GetLabel().GetKey(),
+			key: filter.GetLabel().GetKey(),
 		}
 		value := filter.GetLabel().GetValue()
 		switch filter.MatchType {

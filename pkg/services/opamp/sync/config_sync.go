@@ -109,7 +109,7 @@ func (s *ConfigFilterSync) sync(ctx context.Context) error {
 
 }
 
-func (s *ConfigFilterSync) Match(ctx context.Context, labels router.CollectorLabels) (configRef string, err error) {
+func (s *ConfigFilterSync) Match(ctx context.Context, labels map[string]string) (configRef string, err error) {
 	matcher := s.curRouter.Load()
 	if matcher == nil {
 		return "", status.Error(codes.NotFound, "no router loaded")

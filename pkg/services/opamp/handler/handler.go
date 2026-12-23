@@ -486,7 +486,7 @@ func (s *CollectorHandler) filteredConfig(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	configRef, err := s.configFilterSync.Match(ctx, labels)
+	configRef, err := s.configFilterSync.Match(ctx, labels.AsLabels())
 	if err != nil {
 		return "", err
 	}
