@@ -144,6 +144,7 @@ func run(parent context.Context, configPath, pluginsDir string) error {
 		return errors.Join(err, stopEnv(env), fmt.Errorf("log: %s", logPath))
 	}
 
+	pool := newAgentPool(ctx, env.OpAMPURL(), logger)
 	tuiErr := tui.Run(ctx, []tui.Link{
 		{Name: "UI", Value: env.HTTPURL() + cfg.UI.PathPrefix + "/"},
 		{Name: "HTTP", Value: env.HTTPURL()},
@@ -151,13 +152,13 @@ func run(parent context.Context, configPath, pluginsDir string) error {
 		{Name: "OpAMP", Value: env.OpAMPURL()},
 		{Name: "OTLP", Value: env.HTTPURL() + cfg.OTLP.BasePath},
 		{Name: "Log", Value: logPath},
-	}, env.runEnded())
+	}, env.runEnded(), pool)
 
 	var serverErr error
 	if err := env.runFailure(); err != nil {
 		serverErr = fmt.Errorf("otelfleet exited: %w\nlog: %s", err, logPath)
 	}
-	stopErr := stopEnv(env)
+	stopErr := errors.Join(stopAgents(pool, env.envCfg.ShutdownTimeout), stopEnv(env))
 	if ctx.Err() != nil || errors.Is(tuiErr, tui.ErrExited) {
 		tuiErr = nil
 	}
@@ -248,6 +249,15 @@ func stopEnv(env *Environment) error {
 	ctx, cancel := context.WithTimeout(context.Background(), env.envCfg.ShutdownTimeout)
 	defer cancel()
 	return stopFailure(env.Stop(ctx), env.envCfg.ShutdownTimeout)
+}
+
+func stopAgents(pool *agentPool, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	if err := pool.stop(ctx); err != nil {
+		return fmt.Errorf("stopping agents: %w", err)
+	}
+	return nil
 }
 
 func stopFailure(err error, grace time.Duration) error {
