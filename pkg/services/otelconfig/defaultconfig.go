@@ -1,8 +1,7 @@
 package otelconfig
 
 const DefaultOtelConfig = `receivers:
-  otlp:
-    nop:
+  nop:
 
 processors:
   batch:
