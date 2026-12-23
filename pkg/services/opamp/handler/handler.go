@@ -13,13 +13,10 @@ import (
 	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/open-telemetry/opamp-go/server/types"
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
-	eventv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
 	resourcesv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
-	"github.com/otelfleet/otelfleet/pkg/auth/creds"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
-	"github.com/otelfleet/otelfleet/pkg/event"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
 	"github.com/otelfleet/otelfleet/pkg/router"
 	services_int "github.com/otelfleet/otelfleet/pkg/services"
@@ -29,7 +26,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/util"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 	"github.com/otelfleet/otelfleet/pkg/util/opamputil"
-	"github.com/otelfleet/otelfleet/pkg/util/protoutil"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -65,16 +61,13 @@ type CollectorHandler struct {
 	otlpServerAddr string
 	otlpConfig     *config.OTLPConfig
 
-	reporter event.EventSink
-
 	nameGen util.NameGenerator
 
 	// small optimization to prevent duplicate puts to the KV store.
 	previousCapabilies uint64
 
-	agentCA     []byte
-	principal   authenticator.Connection
-	credentials creds.Store
+	agentCA   []byte
+	principal authenticator.Connection
 }
 
 func NewCollectorHandler(
@@ -87,10 +80,8 @@ func NewCollectorHandler(
 	otlpConfig *config.OTLPConfig,
 	mgr deployment.Manager,
 	collectorConfigs object.KeyValue[*resourcesv1alpha1.CollectorConfig],
-	reporter event.EventSink,
 	nameGen util.NameGenerator,
 	principal authenticator.Connection,
-	credentials creds.Store,
 	agentCa []byte,
 	tracer trace.Tracer,
 ) *CollectorHandler {
@@ -104,11 +95,9 @@ func NewCollectorHandler(
 		otlpConfig:           otlpConfig,
 		mgr:                  mgr,
 		collectorConfigs:     collectorConfigs,
-		reporter:             reporter,
 		nameGen:              nameGen,
 		principal:            principal,
 		agentCA:              agentCa,
-		credentials:          credentials,
 		tracer:               tracer,
 	}
 }
@@ -145,7 +134,6 @@ func (s *CollectorHandler) OnMessage(ctx context.Context, conn types.Connection,
 		if msg := s.bootstrap(ctx, logger, instanceUID, message); msg != nil {
 			return msg
 		}
-		s.reportInfo(ctx, "connected")
 	}
 	resp := &protobufs.ServerToAgent{
 		InstanceUid: message.InstanceUid,
@@ -225,24 +213,6 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 	logger := logutil.FromContext(ctx)
 	resp := &protobufs.ConnectionSettingsOffers{}
 	scheme := "http"
-	var tlsCertificate *protobufs.TLSCertificate
-	var connSettings *protobufs.TLSConnectionSettings
-	if s.credentials != nil {
-		scheme = "https"
-		credential, err := s.credentials.Get(ctx, *s.instanceUID)
-		if grpcutil.IsErrorNotFound(err) {
-			credential, err = s.credentials.Issue(ctx, *s.instanceUID)
-		}
-		if err != nil {
-			return nil, err
-		}
-		tlsCertificate = credential.TLSCertificate(s.agentCA)
-		connSettings = &protobufs.TLSConnectionSettings{
-			CaPemContents:            string(s.credentials.ServerCA()),
-			IncludeSystemCaCertsPool: false,
-			MinVersion:               "1.2",
-		}
-	}
 
 	if message.Capabilities&uint64(protobufs.AgentCapabilities_AgentCapabilities_ReportsOwnLogs) != 0 {
 		logsAddr := &url.URL{
@@ -253,8 +223,6 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 		logger.With("supplied-addr", logsAddr.String()).Debug("agent supports reporting own logs")
 		resp.OwnLogs = &protobufs.TelemetryConnectionSettings{
 			DestinationEndpoint: logsAddr.String(),
-			Certificate:         tlsCertificate,
-			Tls:                 connSettings,
 		}
 	}
 	if message.Capabilities&uint64(protobufs.AgentCapabilities_AgentCapabilities_ReportsOwnMetrics) != 0 {
@@ -266,8 +234,6 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 		logger.With("supplied-addr", metricsAddr.String()).Debug("agent supports reporting own metrics")
 		resp.OwnMetrics = &protobufs.TelemetryConnectionSettings{
 			DestinationEndpoint: metricsAddr.String(),
-			Certificate:         tlsCertificate,
-			Tls:                 connSettings,
 		}
 	}
 	if message.Capabilities&uint64(protobufs.AgentCapabilities_AgentCapabilities_ReportsOwnTraces) != 0 {
@@ -279,8 +245,6 @@ func (s *CollectorHandler) buildTelemetryOptions(ctx context.Context, _ types.Co
 		logger.With("supplied-addr", traceAddr.String()).Debug("agent supports reporting own tracess")
 		resp.OwnTraces = &protobufs.TelemetryConnectionSettings{
 			DestinationEndpoint: traceAddr.String(),
-			Certificate:         tlsCertificate,
-			Tls:                 connSettings,
 		}
 	}
 
@@ -342,7 +306,7 @@ func (s *CollectorHandler) bootstrap(
 	return nil
 }
 
-func (s *CollectorHandler) getCollectorName(ctx context.Context) string {
+func (s *CollectorHandler) getCollectorName(_ context.Context) string {
 	// TODO : inherit name from bootstrap token
 	// TODO : inherit name from request headers
 	return s.nameGen.Generate(3, "-")
@@ -356,7 +320,6 @@ func (s *CollectorHandler) OnConnectionClose(conn types.Connection) {
 	remoteAddr := conn.Connection().RemoteAddr().String()
 	logger := s.logger.With("remote_addr", remoteAddr)
 	logger.Info("collector disconnected")
-	s.reportError(context.TODO(), fmt.Sprintf("disconnected : %s", remoteAddr))
 
 	if s.collectorID == nil {
 		return
@@ -459,7 +422,7 @@ func (s *CollectorHandler) handleRemoteConfigStatus(
 
 // checkForConfigUpdate returns the config to push when the agent is not already
 // running the config the server currently resolves for it.
-func (s *CollectorHandler) checkForConfigUpdate(ctx context.Context, agentID string, msg *protobufs.AgentToServer) *protobufs.AgentRemoteConfig {
+func (s *CollectorHandler) checkForConfigUpdate(ctx context.Context, _ string, msg *protobufs.AgentToServer) *protobufs.AgentRemoteConfig {
 	logger := logutil.FromContext(ctx)
 	if !deployment.Capabilities(msg.GetCapabilities()).HasAcceptsRemoteConfig() {
 		return nil
@@ -468,10 +431,6 @@ func (s *CollectorHandler) checkForConfigUpdate(ctx context.Context, agentID str
 	resolved, err := s.constructConfig(ctx)
 	if err != nil {
 		logger.With("err", err).Error("failed to construct config")
-		s.reportError(ctx, "config sync: failed to get assigned config", &eventv1alpha1.EventRef{
-			TypeUrl: protoutil.GetTypeURL(&resourcesv1alpha1.CollectorConfig{}),
-			Key:     resolved.configRef,
-		})
 		return nil
 	}
 	expectedHash := s.calculateHash(resolved.configMap)
@@ -480,15 +439,6 @@ func (s *CollectorHandler) checkForConfigUpdate(ctx context.Context, agentID str
 	if bytes.Equal(expectedHash, s.appliedConfigHash(ctx, msg)) {
 		logger.Debug("remote collector config up-to-date")
 		return nil
-	}
-	if resolved.fallback {
-		s.reportWarn(ctx, "config sync: no configurations")
-
-	} else {
-		s.reportInfo(ctx, "config sync: assigned config", &eventv1alpha1.EventRef{
-			TypeUrl: protoutil.GetTypeURL(&resourcesv1alpha1.CollectorConfig{}),
-			Key:     resolved.configRef,
-		})
 	}
 
 	logger.Info("pushing remote config to collector", "expected_hash", fmt.Sprintf("%x", expectedHash))
@@ -593,31 +543,4 @@ func (s *CollectorHandler) constructConfig(ctx context.Context) (*resolvedConfig
 	return &resolvedConfig{
 		configMap: util.ProtoConfigToAgentConfigMap(config.GetRaw()),
 	}, nil
-}
-
-// recordAssignment persists what the server resolved for the agent so config
-// sync status can be computed against it.
-func (s *CollectorHandler) recordAssignment(ctx context.Context, agentID string, resolved *resolvedConfig, hash []byte) {
-	// TODO : this would be used for approving config updates
-	panic("implement me")
-	// logger := logutil.FromContext(ctx)
-	// existing, err := s.configAssignmentStore.Get(ctx, agentID)
-	// if err != nil && !grpcutil.IsErrorNotFound(err) {
-	// 	logger.With("err", err).Error("failed to read config assignment")
-	// 	return
-	// }
-	// if existing != nil && bytes.Equal(existing.GetConfigHash(), hash) {
-	// 	return
-	// }
-
-	// assignment := &configv1alpha1.ConfigAssignment{
-	// 	AgentId:    agentID,
-	// 	ConfigId:   resolved.configRef,
-	// 	Source:     resolved.source,
-	// 	AssignedAt: timestamppb.Now(),
-	// 	ConfigHash: hash,
-	// }
-	// if err := s.configAssignmentStore.Put(ctx, agentID, assignment); err != nil {
-	// 	logger.With("err", err).Error("failed to persist config assignment")
-	// }
 }

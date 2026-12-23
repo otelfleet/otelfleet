@@ -196,12 +196,6 @@ func TestSanitizeGatewayDefaults(t *testing.T) {
 			wantAdvertise: "10.0.0.1:8080",
 			wantURL:       "http://10.0.0.1:8080",
 		},
-		{
-			name:          "explicit advertise with tls",
-			cfg:           config.Config{GatewayAdvertiseAddr: "fleet.example.com", Certificates: &config.CertConfig{}},
-			wantAdvertise: "fleet.example.com",
-			wantURL:       "https://fleet.example.com",
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.cfg.Sanitize()

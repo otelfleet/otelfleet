@@ -196,18 +196,6 @@ func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory, opts ..
 	conf.GRPCStreamMiddleware = append(conf.GRPCStreamMiddleware,
 		otelfleet_svc.GRPCStreamInstrumentation(l.With("service", serviceutil.OTLP), tracers.Provider(serviceutil.OTLP)),
 	)
-	if cfg.Certificates != nil {
-		conf.HTTPTLSConfig = server.TLSConfig{
-			TLSCertPath: cfg.Certificates.Server.CertFile,
-			TLSKeyPath:  cfg.Certificates.Server.KeyFile,
-			ClientAuth:  "VerifyClientCertIfGiven",
-			ClientCAs:   cfg.Certificates.Collectors.CaCertFile,
-		}
-		conf.GRPCTLSConfig = server.TLSConfig{
-			TLSCertPath: cfg.Certificates.Server.CertFile,
-			TLSKeyPath:  cfg.Certificates.Server.KeyFile,
-		}
-	}
 
 	serverLog := initLogger(o.logWriter, conf.LogFormat, conf.LogLevel)
 	f.serverLog = serverLog

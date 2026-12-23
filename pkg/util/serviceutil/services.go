@@ -41,8 +41,6 @@ func (s Module) Name() string {
 		return "Validation"
 	case Resource:
 		return "DataPlane"
-	case Events:
-		return "Events"
 	case Gateway:
 		return "Gateway"
 	default:
@@ -78,8 +76,6 @@ const (
 	// Resource server is the API over the first class resources in the data layer.
 	// Probably worth renaming.
 	Resource Module = "resource"
-	// Events server is the API responsible for listing/watching events.
-	Events Module = "events"
 	// Gatewat acts as the control plane service. This is the public
 	// entry point for all other services, whether other services
 	// run in-process or not
