@@ -116,6 +116,7 @@ func (o *OtelFleet) setupModuleManager() error {
 			o.cfg.OTLP,
 			o.cfg.OpAMP,
 			o.deployMgr,
+			o.authService,
 			o.tracers.Provider(su.OpAmp),
 		)
 		o.opampServer = srv
@@ -274,7 +275,7 @@ func (o *OtelFleet) setupModuleManager() error {
 		su.Authenticate:      {su.ServerService, su.Storage},
 		su.Storage:           {su.ServerService},
 		su.DeploymentManager: {su.ServerService, su.Storage, su.OpAmp},
-		su.OpAmp:             {su.ServerService, su.Storage},
+		su.OpAmp:             {su.ServerService, su.Storage, su.Authenticate},
 		su.Resource:          {su.ServerService, su.Storage},
 		su.UI:                {su.ServerService, su.Authenticate},
 		su.OTLP:              {su.ServerService, su.Storage, su.MetricsPlugin, su.LogsPlugin, su.TracesPlugin, su.Validation},

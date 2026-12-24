@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"sync"
 
 	"github.com/google/uuid"
 	"github.com/open-telemetry/opamp-go/client/types"
 	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/otelfleet/otelfleet/internal/testenv/opamp"
+	"github.com/otelfleet/otelfleet/internal/testenv/tui"
+	opampsvc "github.com/otelfleet/otelfleet/pkg/services/opamp"
 )
 
 type pooledAgent struct {
@@ -38,10 +41,16 @@ func newAgentPool(ctx context.Context, serverURL string, logger *slog.Logger) *a
 	}
 }
 
-func (p *agentPool) Add(context.Context) error {
+// Add starts an agent that connects with the token returned by createToken.
+func (p *agentPool) Add(ctx context.Context, createToken tui.CreateTokenFunc) error {
 	uid := types.InstanceUid(uuid.New())
 	logger := p.logger.With("instance_uid", uuid.UUID(uid).String())
 	agent := &pooledAgent{}
+	token, err := createToken(ctx)
+	if err != nil {
+		logger.Error("agent token failed", "err", err)
+		return err
+	}
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -50,6 +59,7 @@ func (p *agentPool) Add(context.Context) error {
 	}
 	client, err := opamp.StartClient(p.ctx, &opamp.Configuration{
 		ServerURL:   p.serverURL,
+		Header:      http.Header{opampsvc.TokenHeader: {token}},
 		InstanceUID: uid,
 		Description: &protobufs.AgentDescription{
 			IdentifyingAttributes: []*protobufs.KeyValue{{

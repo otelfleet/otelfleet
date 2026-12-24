@@ -3,11 +3,13 @@ package testenv
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/otelfleet/otelfleet/internal/testenv/tui"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,8 +64,8 @@ func TestAgentPool(t *testing.T) {
 		logs := &syncBuffer{}
 		pool := newAgentPool(t.Context(), env.OpAMPURL(), slog.New(slog.NewTextHandler(logs, nil)))
 
-		require.NoError(t, pool.Add(t.Context()))
-		require.NoError(t, pool.Add(t.Context()))
+		require.NoError(t, pool.Add(t.Context(), env.CreateBootstrapToken))
+		require.NoError(t, pool.Add(t.Context(), env.CreateBootstrapToken))
 
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			connected, requested := pool.Count()
@@ -83,7 +85,7 @@ func TestAgentPool(t *testing.T) {
 		logs := &syncBuffer{}
 		pool := newAgentPool(t.Context(), "ws://127.0.0.1:1/v1/opamp", slog.New(slog.NewTextHandler(logs, nil)))
 
-		require.NoError(t, pool.Add(t.Context()))
+		require.NoError(t, pool.Add(t.Context(), staticToken("")))
 
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			assert.Contains(c, logs.String(), "agent connect failed")
@@ -97,11 +99,11 @@ func TestAgentPool(t *testing.T) {
 	t.Run("add after stop fails", func(t *testing.T) {
 		env := startOpAMPEnv(t)
 		pool := newAgentPool(t.Context(), env.OpAMPURL(), slog.New(slog.NewTextHandler(&syncBuffer{}, nil)))
-		require.NoError(t, pool.Add(t.Context()))
+		require.NoError(t, pool.Add(t.Context(), env.CreateBootstrapToken))
 		require.NoError(t, pool.stop(t.Context()))
 		_, requestedBefore := pool.Count()
 
-		assert.Error(t, pool.Add(t.Context()))
+		assert.Error(t, pool.Add(t.Context(), env.CreateBootstrapToken))
 
 		_, requested := pool.Count()
 		assert.Equal(t, requestedBefore, requested)
@@ -117,7 +119,7 @@ func TestAgentPool(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				errs[i] = pool.Add(t.Context())
+				errs[i] = pool.Add(t.Context(), env.CreateBootstrapToken)
 			}()
 		}
 		assert.NoError(t, pool.stop(t.Context()))
@@ -131,6 +133,39 @@ func TestAgentPool(t *testing.T) {
 		}
 		_, requested := pool.Count()
 		assert.Equal(t, started, requested)
-		assert.Error(t, pool.Add(t.Context()))
+		assert.Error(t, pool.Add(t.Context(), env.CreateBootstrapToken))
 	})
+
+	t.Run("token creation failure starts no agent", func(t *testing.T) {
+		pool := newAgentPool(t.Context(), "ws://127.0.0.1:1/v1/opamp", slog.New(slog.NewTextHandler(&syncBuffer{}, nil)))
+		createErr := errors.New("token service unavailable")
+
+		err := pool.Add(t.Context(), func(context.Context) (string, error) { return "", createErr })
+
+		assert.ErrorIs(t, err, createErr)
+		_, requested := pool.Count()
+		assert.Equal(t, 0, requested)
+		assert.NoError(t, pool.stop(t.Context()))
+	})
+
+	t.Run("agents with rejected tokens stay disconnected", func(t *testing.T) {
+		env := startOpAMPEnv(t)
+		logs := &syncBuffer{}
+		pool := newAgentPool(t.Context(), env.OpAMPURL(), slog.New(slog.NewTextHandler(logs, nil)))
+
+		require.NoError(t, pool.Add(t.Context(), env.CreateBootstrapToken))
+		require.NoError(t, pool.Add(t.Context(), staticToken("not-a-token")))
+
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			connected, requested := pool.Count()
+			assert.Equal(c, 1, connected)
+			assert.Equal(c, 2, requested)
+			assert.Contains(c, logs.String(), "agent connect failed")
+		}, agentWaitFor, agentTick)
+		assert.NoError(t, pool.stop(t.Context()))
+	})
+}
+
+func staticToken(token string) tui.CreateTokenFunc {
+	return func(context.Context) (string, error) { return token, nil }
 }

@@ -2,6 +2,7 @@ package opamp_test
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -13,13 +14,16 @@ import (
 	"github.com/otelfleet/otelfleet/internal/testenv/opamp"
 	deploymentv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1/v1alpha1connect"
-	eventv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
+	opampsvc "github.com/otelfleet/otelfleet/pkg/services/opamp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func StartClient(t *testing.T, env *testenv.Environment, cfg *opamp.Configuration) *opamp.Client {
 	cfg.ServerURL = env.OpAMPURL()
+	token, err := env.CreateBootstrapToken(t.Context())
+	require.NoError(t, err)
+	cfg.Header = http.Header{opampsvc.TokenHeader: {token}}
 	c, err := opamp.StartClient(t.Context(), cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -72,16 +76,4 @@ func stringAttributes(kvs []*deploymentv1alpha1.KeyValue) map[string]string {
 		out[kv.GetKey()] = kv.GetValue().GetStringValue()
 	}
 	return out
-}
-
-func eventReasons(events []*eventv1alpha1.Event, collectorID string) []string {
-	var reasons []string
-	for _, e := range events {
-		for _, ref := range e.GetObjectRefs() {
-			if ref.GetKey() == collectorID {
-				reasons = append(reasons, e.GetDetails().GetReason())
-			}
-		}
-	}
-	return reasons
 }

@@ -22,14 +22,25 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const gracefulStartupTime = 30 * time.Second
 
+// TokenHeader holds the bootstrap-token
+const TokenHeader = "X-Token"
+
+type TokenVerifier interface {
+	VerifyToken(ctx context.Context, token string) error
+}
+
 type Server struct {
 	tracerProvider trace.TracerProvider
 	logger         *slog.Logger
+	tokens         TokenVerifier
 	opampSrv       server.OpAMPServer
 	otlpServerAddr string
 
@@ -68,12 +79,14 @@ func NewServer(
 	otlpConfig *config.OTLPConfig,
 	opampConfig *config.OpAMPConfig,
 	deployMgr deployment.Manager,
+	tokens TokenVerifier,
 	tracerProvider trace.TracerProvider,
 ) *Server {
 	opampSvr := server.New(logutil.NewOpAMPLogger(l))
 	s := &Server{
 		tracerProvider:   tracerProvider,
 		logger:           l,
+		tokens:           tokens,
 		opampConfig:      opampConfig,
 		deployMgr:        deployMgr,
 		opampSrv:         opampSvr,
@@ -146,8 +159,18 @@ func (s *Server) stop(failureCase error) error {
 }
 
 func (s *Server) OnConnecting(req *http.Request) types.ConnectionResponse {
-	_, span := s.tracerProvider.Tracer("github.com/otelfleet/otelfleet/opamp").Start(req.Context(), "OpAmp.OnConnecting")
+	ctx, span := s.tracerProvider.Tracer("github.com/otelfleet/otelfleet/opamp").Start(req.Context(), "OpAmp.OnConnecting")
 	defer span.End()
+	// FIXME: this doesn't handle re-auth.
+	if err := s.tokens.VerifyToken(ctx, req.Header.Get(TokenHeader)); err != nil {
+		span.SetStatus(otelcodes.Error, "rejected")
+		s.logger.With("remote-addr", req.RemoteAddr, "err", err).Warn("rejected opamp connection")
+		httpCode := http.StatusUnauthorized
+		if status.Code(err) != codes.Unauthenticated {
+			httpCode = http.StatusInternalServerError
+		}
+		return types.ConnectionResponse{Accept: false, HTTPStatusCode: httpCode}
+	}
 	serverConnID := uuid.New().String()
 	s.logger.With("server-conn-id", serverConnID).With("remote-addr", req.RemoteAddr).Info("assigned connection ID")
 	handler := handler.NewCollectorHandler(

@@ -1,6 +1,7 @@
 package authentication
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -59,6 +60,33 @@ func TestTokenService(t *testing.T) {
 		keys, err := svc.tokens.ListKeys(t.Context())
 		require.NoError(t, err)
 		assert.Empty(t, keys)
+	})
+
+	t.Run("verify token", func(t *testing.T) {
+		svc := newService(t)
+		created, err := svc.CreateToken(t.Context(), connect.NewRequest(&v1alpha1.CreateTokenRequest{TTL: durationpb.New(time.Hour)}))
+		require.NoError(t, err)
+		token := created.Msg
+		raw := token.GetID() + "." + token.GetSecret()
+		require.NoError(t, svc.VerifyToken(t.Context(), raw))
+
+		expired := &v1alpha1.BootstrapToken{
+			ID:     "aaaaaaaaaaaa",
+			Secret: token.GetSecret(),
+			Expiry: timestamppb.New(time.Now().Add(-time.Minute)),
+		}
+		require.NoError(t, svc.tokens.Put(t.Context(), expired.GetID(), expired))
+		wrongSecret := token.GetID() + "." + strings.Repeat("0", len(token.GetSecret()))
+
+		for name, raw := range map[string]string{
+			"empty":        "",
+			"malformed":    "not-a-token",
+			"unknown":      "bbbbbbbbbbbb." + token.GetSecret(),
+			"wrong secret": wrongSecret,
+			"expired":      expired.GetID() + "." + expired.GetSecret(),
+		} {
+			assert.Equal(t, codes.Unauthenticated, status.Code(svc.VerifyToken(t.Context(), raw)), name)
+		}
 	})
 
 	t.Run("invalid requests", func(t *testing.T) {
