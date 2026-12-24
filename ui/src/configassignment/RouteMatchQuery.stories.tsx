@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/tanstack-react';
 import { useState } from 'react';
 
-import { LabelType } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
-import { RouteMatchQuery, type LabelQueryRow } from './RouteMatchQuery';
+import { RouteMatchQuery } from './RouteMatchQuery';
+import type { LabelQueryRow } from './router';
 
 const ROWS: LabelQueryRow[] = [
-  { type: LabelType.LabelTypeNonIdentifying, key: 'os.type', value: 'linux' },
-  { type: LabelType.LabelTypeIdentifying, key: 'service.name', value: 'otelcol-contrib' },
+  { key: 'os.type', value: 'linux' },
+  { key: 'service.name', value: 'otelcol-contrib' },
 ];
 
 function StatefulRouteMatchQuery({ initial }: { initial: LabelQueryRow[] }) {

@@ -12,51 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file pkg/api/bootstrap/v1alpha1/bootstrap.proto.
  */
 export const file_pkg_api_bootstrap_v1alpha1_bootstrap: GenFile = /*@__PURE__*/
-  fileDesc("Cipwa2cvYXBpL2Jvb3RzdHJhcC92MWFscGhhMS9ib290c3RyYXAucHJvdG8SEmJvb3RzdHJhcC52MWFscGhhMSJMChRCb290c3RyYXBBdXRoUmVxdWVzdBIQCghjbGllbnRJZBgBIAEoCRIMCgRuYW1lGAIgASgJEhQKDGNsaWVudFB1YktleRgDIAEoDCItChVCb290c3RyYXBBdXRoUmVzcG9uc2USFAoMc2VydmVyUHViS2V5GAEgASgMIv8BCg5Cb290c3RyYXBUb2tlbhIKCgJJRBgBIAEoCRIOCgZTZWNyZXQYAiABKAkSJgoDVFRMGAMgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEi8KBkV4cGlyeRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAIgBARI+CgZsYWJlbHMYBiADKAsyLi5ib290c3RyYXAudjFhbHBoYTEuQm9vdHN0cmFwVG9rZW4uTGFiZWxzRW50cnkaLQoLTGFiZWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIJCgdfRXhwaXJ5IkYKEExpc3RUb2tlblJlcG9uc2USMgoGdG9rZW5zGAEgAygLMiIuYm9vdHN0cmFwLnYxYWxwaGExLkJvb3RzdHJhcFRva2VuIuEBChJDcmVhdGVUb2tlblJlcXVlc3QSJgoDVFRMGAEgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhwKD2NvbmZpZ1JlZmVyZW5jZRgCIAEoCUgAiAEBEkIKBmxhYmVscxgDIAMoCzIyLmJvb3RzdHJhcC52MWFscGhhMS5DcmVhdGVUb2tlblJlcXVlc3QuTGFiZWxzRW50cnkaLQoLTGFiZWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUISChBfY29uZmlnUmVmZXJlbmNlIiAKEkRlbGV0ZVRva2VuUmVxdWVzdBIKCgJJRBgBIAEoCSKRAQoRU2lnbmF0dXJlUmVzcG9uc2USSQoKc2lnbmF0dXJlcxgBIAMoCzI1LmJvb3RzdHJhcC52MWFscGhhMS5TaWduYXR1cmVSZXNwb25zZS5TaWduYXR1cmVzRW50cnkaMQoPU2lnbmF0dXJlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoDDoCOAEiQgoQQm9vdHN0cmFwUmVxdWVzdBIKCgJJRBgBIAEoCRIMCgRuYW1lGAIgASgJEhQKDGNsaWVudFB1YktleRgDIAEoDDLRAgoMVG9rZW5TZXJ2aWNlElkKC0NyZWF0ZVRva2VuEiYuYm9vdHN0cmFwLnYxYWxwaGExLkNyZWF0ZVRva2VuUmVxdWVzdBoiLmJvb3RzdHJhcC52MWFscGhhMS5Cb290c3RyYXBUb2tlbhJKCgpMaXN0VG9rZW5zEhYuZ29vZ2xlLnByb3RvYnVmLkVtcHR5GiQuYm9vdHN0cmFwLnYxYWxwaGExLkxpc3RUb2tlblJlcG9uc2USTQoLRGVsZXRlVG9rZW4SJi5ib290c3RyYXAudjFhbHBoYTEuRGVsZXRlVG9rZW5SZXF1ZXN0GhYuZ29vZ2xlLnByb3RvYnVmLkVtcHR5EksKClNpZ25hdHVyZXMSFi5nb29nbGUucHJvdG9idWYuRW1wdHkaJS5ib290c3RyYXAudjFhbHBoYTEuU2lnbmF0dXJlUmVzcG9uc2UydAoQQm9vdHN0cmFwU2VydmljZRJgCglCb290c3RyYXASKC5ib290c3RyYXAudjFhbHBoYTEuQm9vdHN0cmFwQXV0aFJlcXVlc3QaKS5ib290c3RyYXAudjFhbHBoYTEuQm9vdHN0cmFwQXV0aFJlc3BvbnNlQkRaQmdpdGh1Yi5jb20vb3RlbGZsZWV0L290ZWxmbGVldC9wa2cvYXBpL2Jvb3RzdHJhcC92MWFscGhhMTt2MWFscGhhMWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_empty, file_google_protobuf_timestamp]);
-
-/**
- * @generated from message bootstrap.v1alpha1.BootstrapAuthRequest
- */
-export type BootstrapAuthRequest = Message<"bootstrap.v1alpha1.BootstrapAuthRequest"> & {
-  /**
-   * @generated from field: string clientId = 1;
-   */
-  clientId: string;
-
-  /**
-   * @generated from field: string name = 2;
-   */
-  name: string;
-
-  /**
-   * @generated from field: bytes clientPubKey = 3;
-   */
-  clientPubKey: Uint8Array;
-};
-
-/**
- * Describes the message bootstrap.v1alpha1.BootstrapAuthRequest.
- * Use `create(BootstrapAuthRequestSchema)` to create a new message.
- */
-export const BootstrapAuthRequestSchema: GenMessage<BootstrapAuthRequest> = /*@__PURE__*/
-  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 0);
-
-/**
- * @generated from message bootstrap.v1alpha1.BootstrapAuthResponse
- */
-export type BootstrapAuthResponse = Message<"bootstrap.v1alpha1.BootstrapAuthResponse"> & {
-  /**
-   * @generated from field: bytes serverPubKey = 1;
-   */
-  serverPubKey: Uint8Array;
-};
-
-/**
- * Describes the message bootstrap.v1alpha1.BootstrapAuthResponse.
- * Use `create(BootstrapAuthResponseSchema)` to create a new message.
- */
-export const BootstrapAuthResponseSchema: GenMessage<BootstrapAuthResponse> = /*@__PURE__*/
-  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 1);
+  fileDesc("Cipwa2cvYXBpL2Jvb3RzdHJhcC92MWFscGhhMS9ib290c3RyYXAucHJvdG8SEmJvb3RzdHJhcC52MWFscGhhMSL/AQoOQm9vdHN0cmFwVG9rZW4SCgoCSUQYASABKAkSDgoGU2VjcmV0GAIgASgJEiYKA1RUTBgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIvCgZFeHBpcnkYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSACIAQESPgoGbGFiZWxzGAYgAygLMi4uYm9vdHN0cmFwLnYxYWxwaGExLkJvb3RzdHJhcFRva2VuLkxhYmVsc0VudHJ5Gi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCCQoHX0V4cGlyeSJGChBMaXN0VG9rZW5SZXBvbnNlEjIKBnRva2VucxgBIAMoCzIiLmJvb3RzdHJhcC52MWFscGhhMS5Cb290c3RyYXBUb2tlbiLhAQoSQ3JlYXRlVG9rZW5SZXF1ZXN0EiYKA1RUTBgBIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIcCg9jb25maWdSZWZlcmVuY2UYAiABKAlIAIgBARJCCgZsYWJlbHMYAyADKAsyMi5ib290c3RyYXAudjFhbHBoYTEuQ3JlYXRlVG9rZW5SZXF1ZXN0LkxhYmVsc0VudHJ5Gi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCEgoQX2NvbmZpZ1JlZmVyZW5jZSIgChJEZWxldGVUb2tlblJlcXVlc3QSCgoCSUQYASABKAkikQEKEVNpZ25hdHVyZVJlc3BvbnNlEkkKCnNpZ25hdHVyZXMYASADKAsyNS5ib290c3RyYXAudjFhbHBoYTEuU2lnbmF0dXJlUmVzcG9uc2UuU2lnbmF0dXJlc0VudHJ5GjEKD1NpZ25hdHVyZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAw6AjgBIkIKEEJvb3RzdHJhcFJlcXVlc3QSCgoCSUQYASABKAkSDAoEbmFtZRgCIAEoCRIUCgxjbGllbnRQdWJLZXkYAyABKAwyhAIKDFRva2VuU2VydmljZRJZCgtDcmVhdGVUb2tlbhImLmJvb3RzdHJhcC52MWFscGhhMS5DcmVhdGVUb2tlblJlcXVlc3QaIi5ib290c3RyYXAudjFhbHBoYTEuQm9vdHN0cmFwVG9rZW4SSgoKTGlzdFRva2VucxIWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRokLmJvb3RzdHJhcC52MWFscGhhMS5MaXN0VG9rZW5SZXBvbnNlEk0KC0RlbGV0ZVRva2VuEiYuYm9vdHN0cmFwLnYxYWxwaGExLkRlbGV0ZVRva2VuUmVxdWVzdBoWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eUJEWkJnaXRodWIuY29tL290ZWxmbGVldC9vdGVsZmxlZXQvcGtnL2FwaS9ib290c3RyYXAvdjFhbHBoYTE7djFhbHBoYTFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_empty, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message bootstrap.v1alpha1.BootstrapToken
@@ -93,7 +49,7 @@ export type BootstrapToken = Message<"bootstrap.v1alpha1.BootstrapToken"> & {
  * Use `create(BootstrapTokenSchema)` to create a new message.
  */
 export const BootstrapTokenSchema: GenMessage<BootstrapToken> = /*@__PURE__*/
-  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 2);
+  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 0);
 
 /**
  * @generated from message bootstrap.v1alpha1.ListTokenReponse
@@ -110,7 +66,7 @@ export type ListTokenReponse = Message<"bootstrap.v1alpha1.ListTokenReponse"> & 
  * Use `create(ListTokenReponseSchema)` to create a new message.
  */
 export const ListTokenReponseSchema: GenMessage<ListTokenReponse> = /*@__PURE__*/
-  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 3);
+  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 1);
 
 /**
  * @generated from message bootstrap.v1alpha1.CreateTokenRequest
@@ -137,7 +93,7 @@ export type CreateTokenRequest = Message<"bootstrap.v1alpha1.CreateTokenRequest"
  * Use `create(CreateTokenRequestSchema)` to create a new message.
  */
 export const CreateTokenRequestSchema: GenMessage<CreateTokenRequest> = /*@__PURE__*/
-  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 4);
+  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 2);
 
 /**
  * @generated from message bootstrap.v1alpha1.DeleteTokenRequest
@@ -154,7 +110,7 @@ export type DeleteTokenRequest = Message<"bootstrap.v1alpha1.DeleteTokenRequest"
  * Use `create(DeleteTokenRequestSchema)` to create a new message.
  */
 export const DeleteTokenRequestSchema: GenMessage<DeleteTokenRequest> = /*@__PURE__*/
-  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 5);
+  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 3);
 
 /**
  * @generated from message bootstrap.v1alpha1.SignatureResponse
@@ -171,7 +127,7 @@ export type SignatureResponse = Message<"bootstrap.v1alpha1.SignatureResponse"> 
  * Use `create(SignatureResponseSchema)` to create a new message.
  */
 export const SignatureResponseSchema: GenMessage<SignatureResponse> = /*@__PURE__*/
-  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 6);
+  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 4);
 
 /**
  * @generated from message bootstrap.v1alpha1.BootstrapRequest
@@ -198,7 +154,7 @@ export type BootstrapRequest = Message<"bootstrap.v1alpha1.BootstrapRequest"> & 
  * Use `create(BootstrapRequestSchema)` to create a new message.
  */
 export const BootstrapRequestSchema: GenMessage<BootstrapRequest> = /*@__PURE__*/
-  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 7);
+  messageDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 5);
 
 /**
  * @generated from service bootstrap.v1alpha1.TokenService
@@ -228,29 +184,6 @@ export const TokenService: GenService<{
     input: typeof DeleteTokenRequestSchema;
     output: typeof EmptySchema;
   },
-  /**
-   * @generated from rpc bootstrap.v1alpha1.TokenService.Signatures
-   */
-  signatures: {
-    methodKind: "unary";
-    input: typeof EmptySchema;
-    output: typeof SignatureResponseSchema;
-  },
 }> = /*@__PURE__*/
   serviceDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 0);
-
-/**
- * @generated from service bootstrap.v1alpha1.BootstrapService
- */
-export const BootstrapService: GenService<{
-  /**
-   * @generated from rpc bootstrap.v1alpha1.BootstrapService.Bootstrap
-   */
-  bootstrap: {
-    methodKind: "unary";
-    input: typeof BootstrapAuthRequestSchema;
-    output: typeof BootstrapAuthResponseSchema;
-  },
-}> = /*@__PURE__*/
-  serviceDesc(file_pkg_api_bootstrap_v1alpha1_bootstrap, 1);
 

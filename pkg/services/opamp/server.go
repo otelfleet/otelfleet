@@ -14,7 +14,6 @@ import (
 	"github.com/open-telemetry/opamp-go/server"
 	"github.com/open-telemetry/opamp-go/server/types"
 	resourcesv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
@@ -23,15 +22,25 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
-	otelcode "go.opentelemetry.io/otel/codes"
+	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const gracefulStartupTime = 30 * time.Second
 
+// TokenHeader holds the bootstrap-token
+const TokenHeader = "X-Token"
+
+type TokenVerifier interface {
+	VerifyToken(ctx context.Context, token string) error
+}
+
 type Server struct {
 	tracerProvider trace.TracerProvider
 	logger         *slog.Logger
+	tokens         TokenVerifier
 	opampSrv       server.OpAMPServer
 	otlpServerAddr string
 
@@ -60,8 +69,6 @@ type Server struct {
 
 	nameGen util.NameGenerator
 
-	authenticator authenticator.Authenticator
-
 	startedAt time.Time
 }
 
@@ -72,13 +79,14 @@ func NewServer(
 	otlpConfig *config.OTLPConfig,
 	opampConfig *config.OpAMPConfig,
 	deployMgr deployment.Manager,
-	authenticator authenticator.Authenticator,
+	tokens TokenVerifier,
 	tracerProvider trace.TracerProvider,
 ) *Server {
 	opampSvr := server.New(logutil.NewOpAMPLogger(l))
 	s := &Server{
 		tracerProvider:   tracerProvider,
 		logger:           l,
+		tokens:           tokens,
 		opampConfig:      opampConfig,
 		deployMgr:        deployMgr,
 		opampSrv:         opampSvr,
@@ -93,8 +101,7 @@ func NewServer(
 			Storage:        resourceStorage,
 			Interval:       opampsync.DefaultConfigFilterSyncInterval,
 		}),
-		nameGen:       *util.NewNameGenerator(nil),
-		authenticator: authenticator,
+		nameGen: *util.NewNameGenerator(nil),
 		reconnect: reconnectGrace{
 			mgr:    deployMgr,
 			logger: l,
@@ -154,14 +161,15 @@ func (s *Server) stop(failureCase error) error {
 func (s *Server) OnConnecting(req *http.Request) types.ConnectionResponse {
 	ctx, span := s.tracerProvider.Tracer("github.com/otelfleet/otelfleet/opamp").Start(req.Context(), "OpAmp.OnConnecting")
 	defer span.End()
-	// TODO : handle authentication, authorization,
-	// and maybe there is way to customize available capabilities here
-	principal, err := s.authenticator.AuthenticateRequest(ctx, req)
-	if err != nil {
-		span.SetStatus(otelcode.Error, "Rejected")
-		return types.ConnectionResponse{
-			Accept: false,
+	// FIXME: this doesn't handle re-auth.
+	if err := s.tokens.VerifyToken(ctx, req.Header.Get(TokenHeader)); err != nil {
+		span.SetStatus(otelcodes.Error, "rejected")
+		s.logger.With("remote-addr", req.RemoteAddr, "err", err).Warn("rejected opamp connection")
+		httpCode := http.StatusUnauthorized
+		if status.Code(err) != codes.Unauthenticated {
+			httpCode = http.StatusInternalServerError
 		}
+		return types.ConnectionResponse{Accept: false, HTTPStatusCode: httpCode}
 	}
 	serverConnID := uuid.New().String()
 	s.logger.With("server-conn-id", serverConnID).With("remote-addr", req.RemoteAddr).Info("assigned connection ID")
@@ -176,7 +184,6 @@ func (s *Server) OnConnecting(req *http.Request) types.ConnectionResponse {
 		s.deployMgr,
 		s.collectorConfigs,
 		s.nameGen,
-		principal,
 		s.collectorCAPEM,
 		s.tracerProvider.Tracer("github.com/otelfleet/otelfleet/opamp"),
 	)

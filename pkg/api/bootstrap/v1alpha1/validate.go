@@ -6,7 +6,7 @@ import (
 )
 
 func (c *CreateTokenRequest) Validate() error {
-	if c.TTL.AsDuration() == 0 {
+	if c.TTL.AsDuration() <= 0 {
 		return errors.New("invalid duration")
 	}
 	return nil

@@ -20,8 +20,11 @@ type Link struct {
 	Value string
 }
 
+// CreateTokenFunc returns the bootstrap token a new agent presents when it connects.
+type CreateTokenFunc func(context.Context) (string, error)
+
 type Agents interface {
-	Add(ctx context.Context) error
+	Add(ctx context.Context, createToken CreateTokenFunc) error
 	Count() (connected, requested int)
 	Changed() <-chan struct{}
 }
@@ -63,6 +66,8 @@ type model struct {
 	keys   keyMap
 	exited <-chan struct{}
 	agents Agents
+	// createToken supplies the token for agents added with the add binding.
+	createToken CreateTokenFunc
 
 	serverExited bool
 	connected    int
@@ -70,10 +75,18 @@ type model struct {
 	addErr       error
 }
 
-func newModel(ctx context.Context, links []Link, exited <-chan struct{}, agents Agents) model {
+func newModel(ctx context.Context, links []Link, exited <-chan struct{}, agents Agents, createToken CreateTokenFunc) model {
 	h := help.New()
 	h.ShortSeparator = " · "
-	return model{ctx: ctx, links: links, help: h, keys: newKeyMap(agents), exited: exited, agents: agents}
+	return model{
+		ctx:         ctx,
+		links:       links,
+		help:        h,
+		keys:        newKeyMap(agents),
+		exited:      exited,
+		agents:      agents,
+		createToken: createToken,
+	}
 }
 
 func (m model) Init() tea.Cmd {
@@ -96,7 +109,8 @@ func (m model) waitAgentsChanged() tea.Cmd {
 
 func (m model) addAgent() tea.Cmd {
 	return func() tea.Msg {
-		return agentAddedMsg{err: m.agents.Add(m.ctx)}
+		// currently only inherits the default token constructor.
+		return agentAddedMsg{err: m.agents.Add(m.ctx, m.createToken)}
 	}
 }
 
@@ -155,8 +169,9 @@ func (m model) View() tea.View {
 	return v
 }
 
-func Run(ctx context.Context, links []Link, exited <-chan struct{}, agents Agents) error {
-	final, err := tea.NewProgram(newModel(ctx, links, exited, agents), tea.WithContext(ctx)).Run()
+// Run shows the TUI until the user quits or exited closes. Agents added from the TUI connect with tokens from createToken.
+func Run(ctx context.Context, links []Link, exited <-chan struct{}, agents Agents, createToken CreateTokenFunc) error {
+	final, err := tea.NewProgram(newModel(ctx, links, exited, agents, createToken), tea.WithContext(ctx)).Run()
 	if err != nil {
 		return err
 	}

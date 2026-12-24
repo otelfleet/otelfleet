@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync/atomic"
 	"time"
 
+	"connectrpc.com/connect"
+	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
+	bootstrapconnect "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1/v1alpha1connect"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/server"
 	"github.com/otelfleet/otelfleet/pkg/util/contextutil"
@@ -16,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 type T interface {
@@ -37,6 +42,8 @@ type Environment struct {
 	runDone chan struct{}
 	opts    []server.Option
 }
+
+const bootstrapTokenTTL = 24 * time.Hour
 
 type Config struct {
 	StartupTimeout  time.Duration
@@ -116,6 +123,20 @@ func (e *Environment) HTTPURL() string {
 
 func (e *Environment) OpAMPURL() string {
 	return "ws://" + e.Listeners().OpAMP.String() + e.cfg.OpAMP.ListenPath
+}
+
+// CreateBootstrapToken creates a bootstrap token through the token API and
+// returns it encoded as <id>.<secret>, for the OpAMP X-Token header. The token
+// API rejects the request when the server has OIDC enabled.
+func (e *Environment) CreateBootstrapToken(ctx context.Context) (string, error) {
+	client := bootstrapconnect.NewTokenServiceClient(http.DefaultClient, e.HTTPURL())
+	resp, err := client.CreateToken(ctx, connect.NewRequest(&bootstrapv1alpha1.CreateTokenRequest{
+		TTL: durationpb.New(bootstrapTokenTTL),
+	}))
+	if err != nil {
+		return "", fmt.Errorf("creating bootstrap token: %w", err)
+	}
+	return resp.Msg.GetID() + "." + resp.Msg.GetSecret(), nil
 }
 
 func (e *Environment) ready() <-chan struct{} {

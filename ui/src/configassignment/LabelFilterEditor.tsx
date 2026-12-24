@@ -7,17 +7,14 @@ import {
   Select,
   Stack,
   Text,
-  ThemeIcon,
-  Tooltip,
   type ComboboxStringItem,
 } from '@mantine/core';
-import { InfoCircledIcon, PlusIcon, TrashIcon } from '@radix-ui/react-icons';
+import { PlusIcon, TrashIcon } from '@radix-ui/react-icons';
 
-import { LabelType, MatchType } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
+import { MatchType } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
 import {
+  LABEL_KEYS,
   LABEL_KEY_SUGGESTIONS,
-  LABEL_TYPE_DESCRIPTIONS,
-  LABEL_TYPE_OPTIONS,
   LABEL_VALUE_SUGGESTIONS,
   MATCH_TYPE_OPTIONS,
   emptyLabelRow,
@@ -25,16 +22,14 @@ import {
   type LabelRow,
 } from './router';
 
-function renderLabelKeyOption(type: LabelType) {
-  return ({ option }: { option: ComboboxStringItem }) => {
-    const description = LABEL_KEY_SUGGESTIONS[type].find((s) => s.key === option.value)?.description;
-    return (
-      <Stack gap={0}>
-        <Text size="sm">{option.value}</Text>
-        {description && <Text size="xs" c="dimmed">{description}</Text>}
-      </Stack>
-    );
-  };
+function renderLabelKeyOption({ option }: { option: ComboboxStringItem }) {
+  const description = LABEL_KEY_SUGGESTIONS.find((s) => s.key === option.value)?.description;
+  return (
+    <Stack gap={0}>
+      <Text size="sm">{option.value}</Text>
+      {description && <Text size="xs" c="dimmed">{description}</Text>}
+    </Stack>
+  );
 }
 
 interface LabelFilterEditorProps {
@@ -54,20 +49,7 @@ export function LabelFilterEditor({ value, onChange, onRemove }: LabelFilterEdit
     <Paper withBorder p="sm">
       <Stack gap="xs">
         <Group justify="space-between">
-          <Group gap="xs" align="flex-end">
-            <Select
-              label="Scope"
-              data={LABEL_TYPE_OPTIONS}
-              w={220}
-              value={String(value.type)}
-              onChange={(next) => onChange({ ...value, type: Number(next ?? LabelType.LabelTypeIdentifying) })}
-            />
-            <Tooltip label={LABEL_TYPE_DESCRIPTIONS[value.type]} withArrow>
-              <ThemeIcon variant="subtle" color="gray" size="lg">
-                <InfoCircledIcon />
-              </ThemeIcon>
-            </Tooltip>
-          </Group>
+          <Text size="sm" fw={500}>Filter</Text>
           <ActionIcon color="red" variant="subtle" title="Remove filter" onClick={onRemove}>
             <TrashIcon />
           </ActionIcon>
@@ -78,8 +60,8 @@ export function LabelFilterEditor({ value, onChange, onRemove }: LabelFilterEdit
             <Autocomplete
               label="Label"
               placeholder="service.name"
-              data={LABEL_KEY_SUGGESTIONS[value.type].map((s) => s.key)}
-              renderOption={renderLabelKeyOption(value.type)}
+              data={LABEL_KEYS}
+              renderOption={renderLabelKeyOption}
               style={{ flex: 1 }}
               value={label.key}
               onChange={(next) => updateLabel(index, { key: next })}

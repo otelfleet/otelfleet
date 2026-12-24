@@ -23,7 +23,6 @@ const (
 	TokenService_CreateToken_FullMethodName = "/bootstrap.v1alpha1.TokenService/CreateToken"
 	TokenService_ListTokens_FullMethodName  = "/bootstrap.v1alpha1.TokenService/ListTokens"
 	TokenService_DeleteToken_FullMethodName = "/bootstrap.v1alpha1.TokenService/DeleteToken"
-	TokenService_Signatures_FullMethodName  = "/bootstrap.v1alpha1.TokenService/Signatures"
 )
 
 // TokenServiceClient is the client API for TokenService service.
@@ -33,7 +32,6 @@ type TokenServiceClient interface {
 	CreateToken(ctx context.Context, in *CreateTokenRequest, opts ...grpc.CallOption) (*BootstrapToken, error)
 	ListTokens(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*ListTokenReponse, error)
 	DeleteToken(ctx context.Context, in *DeleteTokenRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	Signatures(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*SignatureResponse, error)
 }
 
 type tokenServiceClient struct {
@@ -74,16 +72,6 @@ func (c *tokenServiceClient) DeleteToken(ctx context.Context, in *DeleteTokenReq
 	return out, nil
 }
 
-func (c *tokenServiceClient) Signatures(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*SignatureResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SignatureResponse)
-	err := c.cc.Invoke(ctx, TokenService_Signatures_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // TokenServiceServer is the server API for TokenService service.
 // All implementations must embed UnimplementedTokenServiceServer
 // for forward compatibility.
@@ -91,7 +79,6 @@ type TokenServiceServer interface {
 	CreateToken(context.Context, *CreateTokenRequest) (*BootstrapToken, error)
 	ListTokens(context.Context, *emptypb.Empty) (*ListTokenReponse, error)
 	DeleteToken(context.Context, *DeleteTokenRequest) (*emptypb.Empty, error)
-	Signatures(context.Context, *emptypb.Empty) (*SignatureResponse, error)
 	mustEmbedUnimplementedTokenServiceServer()
 }
 
@@ -110,9 +97,6 @@ func (UnimplementedTokenServiceServer) ListTokens(context.Context, *emptypb.Empt
 }
 func (UnimplementedTokenServiceServer) DeleteToken(context.Context, *DeleteTokenRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteToken not implemented")
-}
-func (UnimplementedTokenServiceServer) Signatures(context.Context, *emptypb.Empty) (*SignatureResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method Signatures not implemented")
 }
 func (UnimplementedTokenServiceServer) mustEmbedUnimplementedTokenServiceServer() {}
 func (UnimplementedTokenServiceServer) testEmbeddedByValue()                      {}
@@ -189,24 +173,6 @@ func _TokenService_DeleteToken_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
-func _TokenService_Signatures_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(emptypb.Empty)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(TokenServiceServer).Signatures(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: TokenService_Signatures_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TokenServiceServer).Signatures(ctx, req.(*emptypb.Empty))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // TokenService_ServiceDesc is the grpc.ServiceDesc for TokenService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -225,112 +191,6 @@ var TokenService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteToken",
 			Handler:    _TokenService_DeleteToken_Handler,
-		},
-		{
-			MethodName: "Signatures",
-			Handler:    _TokenService_Signatures_Handler,
-		},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "pkg/api/bootstrap/v1alpha1/bootstrap.proto",
-}
-
-const (
-	BootstrapService_Bootstrap_FullMethodName = "/bootstrap.v1alpha1.BootstrapService/Bootstrap"
-)
-
-// BootstrapServiceClient is the client API for BootstrapService service.
-//
-// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-type BootstrapServiceClient interface {
-	Bootstrap(ctx context.Context, in *BootstrapAuthRequest, opts ...grpc.CallOption) (*BootstrapAuthResponse, error)
-}
-
-type bootstrapServiceClient struct {
-	cc grpc.ClientConnInterface
-}
-
-func NewBootstrapServiceClient(cc grpc.ClientConnInterface) BootstrapServiceClient {
-	return &bootstrapServiceClient{cc}
-}
-
-func (c *bootstrapServiceClient) Bootstrap(ctx context.Context, in *BootstrapAuthRequest, opts ...grpc.CallOption) (*BootstrapAuthResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(BootstrapAuthResponse)
-	err := c.cc.Invoke(ctx, BootstrapService_Bootstrap_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// BootstrapServiceServer is the server API for BootstrapService service.
-// All implementations must embed UnimplementedBootstrapServiceServer
-// for forward compatibility.
-type BootstrapServiceServer interface {
-	Bootstrap(context.Context, *BootstrapAuthRequest) (*BootstrapAuthResponse, error)
-	mustEmbedUnimplementedBootstrapServiceServer()
-}
-
-// UnimplementedBootstrapServiceServer must be embedded to have
-// forward compatible implementations.
-//
-// NOTE: this should be embedded by value instead of pointer to avoid a nil
-// pointer dereference when methods are called.
-type UnimplementedBootstrapServiceServer struct{}
-
-func (UnimplementedBootstrapServiceServer) Bootstrap(context.Context, *BootstrapAuthRequest) (*BootstrapAuthResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method Bootstrap not implemented")
-}
-func (UnimplementedBootstrapServiceServer) mustEmbedUnimplementedBootstrapServiceServer() {}
-func (UnimplementedBootstrapServiceServer) testEmbeddedByValue()                          {}
-
-// UnsafeBootstrapServiceServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to BootstrapServiceServer will
-// result in compilation errors.
-type UnsafeBootstrapServiceServer interface {
-	mustEmbedUnimplementedBootstrapServiceServer()
-}
-
-func RegisterBootstrapServiceServer(s grpc.ServiceRegistrar, srv BootstrapServiceServer) {
-	// If the following call panics, it indicates UnimplementedBootstrapServiceServer was
-	// embedded by pointer and is nil.  This will cause panics if an
-	// unimplemented method is ever invoked, so we test this at initialization
-	// time to prevent it from happening at runtime later due to I/O.
-	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
-		t.testEmbeddedByValue()
-	}
-	s.RegisterService(&BootstrapService_ServiceDesc, srv)
-}
-
-func _BootstrapService_Bootstrap_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(BootstrapAuthRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(BootstrapServiceServer).Bootstrap(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: BootstrapService_Bootstrap_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(BootstrapServiceServer).Bootstrap(ctx, req.(*BootstrapAuthRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-// BootstrapService_ServiceDesc is the grpc.ServiceDesc for BootstrapService service.
-// It's only intended for direct use with grpc.RegisterService,
-// and not to be introspected or modified (even as a copy)
-var BootstrapService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "bootstrap.v1alpha1.BootstrapService",
-	HandlerType: (*BootstrapServiceServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "Bootstrap",
-			Handler:    _BootstrapService_Bootstrap_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

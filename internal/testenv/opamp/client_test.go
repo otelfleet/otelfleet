@@ -3,6 +3,7 @@ package opamp_test
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,10 +13,8 @@ import (
 	"github.com/otelfleet/otelfleet/internal/testenv/opamp"
 	deploymentv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1/v1alpha1connect"
-	eventv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1"
-	eventconnect "github.com/otelfleet/otelfleet/pkg/api/event/v1alpha1/v1alpha1connect"
 	"github.com/otelfleet/otelfleet/pkg/config"
-	"github.com/otelfleet/otelfleet/pkg/event"
+	opampsvc "github.com/otelfleet/otelfleet/pkg/services/opamp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,7 +46,6 @@ func TestClient(t *testing.T) {
 	})
 
 	collectors := v1alpha1connect.NewCollectorServiceClient(http.DefaultClient, env.HTTPURL())
-	events := eventconnect.NewEventServiceClient(http.DefaultClient, env.HTTPURL())
 
 	t.Run("registers the agent as a collector", func(t *testing.T) {
 		t.Parallel()
@@ -148,20 +146,59 @@ func TestClient(t *testing.T) {
 		}, waitFor, tick)
 	})
 
-	t.Run("emits a connected event", func(t *testing.T) {
+	t.Run("rejects connections without a current bootstrap token", func(t *testing.T) {
 		t.Parallel()
-		agent := StartClient(t, env, &opamp.Configuration{
-			InstanceUID: newInstanceUID(),
-			Description: description("foo"),
-		})
+		token, err := env.CreateBootstrapToken(t.Context())
+		require.NoError(t, err)
+		id, _, _ := strings.Cut(token, ".")
+		for name, header := range map[string]http.Header{
+			"missing":      {},
+			"malformed":    {opampsvc.TokenHeader: {"not-a-token"}},
+			"wrong secret": {opampsvc.TokenHeader: {id + "." + strings.Repeat("0", 52)}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				failed := make(chan error, 1)
+				c, err := opamp.StartClient(t.Context(), &opamp.Configuration{
+					ServerURL:   env.OpAMPURL(),
+					Header:      header,
+					InstanceUID: newInstanceUID(),
+					Description: description("foo"),
+					Hooks: opamp.Hooks{
+						OnConnectFailed: func(_ context.Context, err error) {
+							select {
+							case failed <- err:
+							default:
+							}
+						},
+					},
+				})
+				require.NoError(t, err)
+				t.Cleanup(func() {
+					ctx, ca := context.WithTimeout(context.Background(), waitFor)
+					defer ca()
+					assert.NoError(t, c.Stop(ctx))
+				})
 
-		require.EventuallyWithT(t, func(c *assert.CollectT) {
-			resp, err := events.List(t.Context(), connect.NewRequest(&eventv1alpha1.ListEventRequest{
-				Group: event.GroupCollector,
-			}))
-			require.NoError(c, err)
-			assert.Contains(c, eventReasons(resp.Msg.GetEvents(), agent.ID()), "connected")
-		}, waitFor, tick)
+				select {
+				case err := <-failed:
+					assert.Error(t, err)
+				case <-c.Connected():
+					assert.Fail(t, "agent connected without a valid token")
+				case <-time.After(waitFor):
+					assert.Fail(t, "connect failed hook was not called")
+				}
+			})
+		}
+	})
+
+	t.Run("rejected connections get a 401", func(t *testing.T) {
+		t.Parallel()
+		httpURL := "http" + strings.TrimPrefix(env.OpAMPURL(), "ws")
+		resp, err := http.Post(httpURL, "application/x-protobuf", http.NoBody)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 	})
 
 	t.Run("calls the connect failed hook when the server is unreachable", func(t *testing.T) {

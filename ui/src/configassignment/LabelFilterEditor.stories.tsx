@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/tanstack-react';
 import { useState } from 'react';
 
-import { LabelType, MatchType } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
+import { MatchType } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
 import { LabelFilterEditor } from './LabelFilterEditor';
 import { emptyLabelFilterValues, type LabelFilterValues } from './router';
 
@@ -30,7 +30,6 @@ export const Empty: Story = {
 export const HostLabels: Story = {
   args: {
     initial: {
-      type: LabelType.LabelTypeNonIdentifying,
       labels: [
         { matchType: MatchType.EQ, key: 'os.type', value: 'linux' },
         { matchType: MatchType.RE, key: 'host.name', value: '^prod-.*' },

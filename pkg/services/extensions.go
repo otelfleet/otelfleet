@@ -10,7 +10,6 @@ import (
 	"connectrpc.com/connect"
 	"connectrpc.com/otelconnect"
 	"github.com/gorilla/mux"
-	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
 	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -31,7 +30,6 @@ type HTTPRegistrar interface {
 }
 
 type GRPCRegistrar interface {
-	WithAuth(AuthPolicy) GRPCRegistrar
 	RegisterService(desc *grpc.ServiceDesc, impl any)
 }
 
@@ -40,7 +38,7 @@ type TracerProviderFactory interface {
 }
 
 type HTTPInstrumentation struct {
-	Authenticator  authenticator.Authenticator
+	Authenticate   Authenticate
 	router         *mux.Router
 	logger         *slog.Logger
 	tracers        TracerProviderFactory
@@ -76,8 +74,8 @@ func (i *HTTPInstrumentation) ForService(name serviceutil.Module) HTTPRegistrar 
 	)}
 	opts = append(opts, i.connectOptions...)
 	return &httpRegistrar{
-		authenticator: i.Authenticator, router: i.router, logger: logger, tracerProvider: tp, connectOptions: opts,
-		authTracer: i.tracers.Provider(serviceutil.Authorization).Tracer("github.com/otelfleet/otelfleet/auth"),
+		authenticate: i.Authenticate, router: i.router, logger: logger, tracerProvider: tp, connectOptions: opts,
+		authTracer: i.tracers.Provider(serviceutil.Authenticate).Tracer("github.com/otelfleet/otelfleet/auth"),
 	}
 }
 
@@ -101,7 +99,7 @@ func ConnectClientOptions(tp trace.TracerProvider) ([]connect.ClientOption, erro
 type httpRegistrar struct {
 	authTracer     trace.Tracer
 	traced         bool
-	authenticator  authenticator.Authenticator
+	authenticate   Authenticate
 	router         *mux.Router
 	logger         *slog.Logger
 	tracerProvider trace.TracerProvider
@@ -110,9 +108,7 @@ type httpRegistrar struct {
 
 func (r *httpRegistrar) WithAuth(policy AuthPolicy) HTTPRegistrar {
 	clone := *r
-	if policy.Authenticator == nil {
-		policy.Authenticator = r.authenticator
-	}
+	policy.authenticate = r.authenticate
 	clone.router = r.router.NewRoute().Subrouter()
 	policy.tracer = r.authTracer
 	clone.router.Use(func(next http.Handler) http.Handler {
@@ -126,15 +122,19 @@ func (r *httpRegistrar) Router() *mux.Router { return r.router }
 func (r *httpRegistrar) ConnectOptions() []connect.HandlerOption {
 	return append([]connect.HandlerOption(nil), r.connectOptions...)
 }
+
 func (r *httpRegistrar) Handle(pattern string, handler http.Handler) *mux.Route {
 	return r.router.Handle(pattern, r.wrapHTTP(handler))
 }
+
 func (r *httpRegistrar) HandleFunc(pattern string, handler http.HandlerFunc) *mux.Route {
 	return r.Handle(pattern, handler)
 }
+
 func (r *httpRegistrar) HandlePrefix(prefix string, handler http.Handler) *mux.Route {
 	return r.router.PathPrefix(prefix).Handler(r.wrapHTTP(handler))
 }
+
 func (r *httpRegistrar) wrapHTTP(next http.Handler) http.Handler {
 	if r.traced {
 		return next
@@ -213,9 +213,11 @@ func (i connectLoggingInterceptor) WrapUnary(next connect.UnaryFunc) connect.Una
 		return resp, err
 	}
 }
+
 func (i connectLoggingInterceptor) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
 	return next
 }
+
 func (i connectLoggingInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		started := time.Now()
@@ -226,6 +228,7 @@ func (i connectLoggingInterceptor) WrapStreamingHandler(next connect.StreamingHa
 		return err
 	}
 }
+
 func requestLogger(logger *slog.Logger, ctx context.Context) *slog.Logger {
 	spanContext := trace.SpanContextFromContext(ctx)
 	if spanContext.IsValid() {
@@ -270,29 +273,14 @@ type HTTPService interface {
 }
 
 type GRPCInstrumentation struct {
-	authTracer    trace.Tracer
-	server        *grpc.Server
-	Authenticator authenticator.Authenticator
-	policy        *AuthPolicy
+	server *grpc.Server
 }
 
-func NewGRPCInstrumentation(server *grpc.Server, tracers TracerProviderFactory) *GRPCInstrumentation {
-	return &GRPCInstrumentation{server: server, authTracer: tracers.Provider(serviceutil.Authorization).Tracer("github.com/otelfleet/otelfleet/auth")}
+func NewGRPCInstrumentation(server *grpc.Server) *GRPCInstrumentation {
+	return &GRPCInstrumentation{server: server}
 }
 func (i *GRPCInstrumentation) Registrar() GRPCRegistrar { return i }
-func (i *GRPCInstrumentation) WithAuth(policy AuthPolicy) GRPCRegistrar {
-	clone := *i
-	if policy.Authenticator == nil {
-		policy.Authenticator = i.Authenticator
-	}
-	policy.tracer = i.authTracer
-	clone.policy = &policy
-	return &clone
-}
 func (i *GRPCInstrumentation) RegisterService(desc *grpc.ServiceDesc, impl any) {
-	if i.policy != nil {
-		desc = i.policy.serviceDesc(desc)
-	}
 	i.server.RegisterService(desc, impl)
 }
 

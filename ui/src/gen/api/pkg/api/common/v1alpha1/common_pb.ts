@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file pkg/api/common/v1alpha1/common.proto.
  */
 export const file_pkg_api_common_v1alpha1_common: GenFile = /*@__PURE__*/
-  fileDesc("CiRwa2cvYXBpL2NvbW1vbi92MWFscGhhMS9jb21tb24ucHJvdG8SD2NvbW1vbi52MWFscGhhMSIjCgVMYWJlbBILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAkiaAoLTGFiZWxGaWx0ZXISKAoEdHlwZRgBIAEoDjIaLmNvbW1vbi52MWFscGhhMS5MYWJlbFR5cGUSLwoHZmlsdGVycxgCIAMoCzIeLmNvbW1vbi52MWFscGhhMS5LZXlQYWlyRmlsdGVyImYKDUtleVBhaXJGaWx0ZXISLgoKbWF0Y2hfdHlwZRgBIAEoDjIaLmNvbW1vbi52MWFscGhhMS5NYXRjaFR5cGUSJQoFbGFiZWwYAiABKAsyFi5jb21tb24udjFhbHBoYTEuTGFiZWwiTgoTQ29tcGF0aWJpbGl0eU1hdHJpeBI3Cgtjb25zdHJhaW50cxgBIAMoCzIiLmNvbW1vbi52MWFscGhhMS5WZXJzaW9uQ29uc3RyYWl0cyKxAQoRVmVyc2lvbkNvbnN0cmFpdHMSMgoIb3JkZXJpbmcYASABKA4yIC5jb21tb24udjFhbHBoYTEuVmVyc2lvbk9yZGVyaW5nEhQKDGRpc3RyaWJ1dGlvbhgCIAEoCRIYCgttaW5fdmVyc2lvbhgDIAEoCUgAiAEBEhgKC21heF92ZXJzaW9uGAQgASgJSAGIAQFCDgoMX21pbl92ZXJzaW9uQg4KDF9tYXhfdmVyc2lvbiIqCglSZWZlcmVuY2USCwoDa2V5GAEgASgJEhAKCHJldmlzaW9uGAIgASgEKlkKCU1hdGNoVHlwZRIRCg1NQVRDSF9UWVBFX0VREAASEgoOTUFUQ0hfVFlQRV9ORVEQARIRCg1NQVRDSF9UWVBFX1JFEAISEgoOTUFUQ0hfVFlQRV9OUkUQAypaCglMYWJlbFR5cGUSFgoSTGFiZWxUeXBlT3RlbGZsZWV0EAASGAoUTGFiZWxUeXBlSWRlbnRpZnlpbmcQARIbChdMYWJlbFR5cGVOb25JZGVudGlmeWluZxACKi4KD1ZlcnNpb25PcmRlcmluZxIbChdWRVJTSU9OX09SREVSSU5HX1NFTVZFUhAAQjhaNmdpdGh1Yi5jb20vb3RlbGZsZWV0L290ZWxmbGVldC9wa2cvYXBpL2NvbW1vbi92MWFscGhhMWIGcHJvdG8z");
+  fileDesc("CiRwa2cvYXBpL2NvbW1vbi92MWFscGhhMS9jb21tb24ucHJvdG8SD2NvbW1vbi52MWFscGhhMSIjCgVMYWJlbBILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAkiPgoLTGFiZWxGaWx0ZXISLwoHZmlsdGVycxgBIAMoCzIeLmNvbW1vbi52MWFscGhhMS5LZXlQYWlyRmlsdGVyImYKDUtleVBhaXJGaWx0ZXISLgoKbWF0Y2hfdHlwZRgBIAEoDjIaLmNvbW1vbi52MWFscGhhMS5NYXRjaFR5cGUSJQoFbGFiZWwYAiABKAsyFi5jb21tb24udjFhbHBoYTEuTGFiZWwiTgoTQ29tcGF0aWJpbGl0eU1hdHJpeBI3Cgtjb25zdHJhaW50cxgBIAMoCzIiLmNvbW1vbi52MWFscGhhMS5WZXJzaW9uQ29uc3RyYWl0cyKxAQoRVmVyc2lvbkNvbnN0cmFpdHMSMgoIb3JkZXJpbmcYASABKA4yIC5jb21tb24udjFhbHBoYTEuVmVyc2lvbk9yZGVyaW5nEhQKDGRpc3RyaWJ1dGlvbhgCIAEoCRIYCgttaW5fdmVyc2lvbhgDIAEoCUgAiAEBEhgKC21heF92ZXJzaW9uGAQgASgJSAGIAQFCDgoMX21pbl92ZXJzaW9uQg4KDF9tYXhfdmVyc2lvbiIqCglSZWZlcmVuY2USCwoDa2V5GAEgASgJEhAKCHJldmlzaW9uGAIgASgEKlkKCU1hdGNoVHlwZRIRCg1NQVRDSF9UWVBFX0VREAASEgoOTUFUQ0hfVFlQRV9ORVEQARIRCg1NQVRDSF9UWVBFX1JFEAISEgoOTUFUQ0hfVFlQRV9OUkUQAyouCg9WZXJzaW9uT3JkZXJpbmcSGwoXVkVSU0lPTl9PUkRFUklOR19TRU1WRVIQAEI4WjZnaXRodWIuY29tL290ZWxmbGVldC9vdGVsZmxlZXQvcGtnL2FwaS9jb21tb24vdjFhbHBoYTFiBnByb3RvMw");
 
 /**
  * @generated from message common.v1alpha1.Label
@@ -39,12 +39,7 @@ export const LabelSchema: GenMessage<Label> = /*@__PURE__*/
  */
 export type LabelFilter = Message<"common.v1alpha1.LabelFilter"> & {
   /**
-   * @generated from field: common.v1alpha1.LabelType type = 1;
-   */
-  type: LabelType;
-
-  /**
-   * @generated from field: repeated common.v1alpha1.KeyPairFilter filters = 2;
+   * @generated from field: repeated common.v1alpha1.KeyPairFilter filters = 1;
    */
   filters: KeyPairFilter[];
 };
@@ -181,40 +176,6 @@ export const MatchTypeSchema: GenEnum<MatchType> = /*@__PURE__*/
   enumDesc(file_pkg_api_common_v1alpha1_common, 0);
 
 /**
- * @generated from enum common.v1alpha1.LabelType
- */
-export enum LabelType {
-  /**
-   * For user configured labels on a collector instance
-   *
-   * @generated from enum value: LabelTypeOtelfleet = 0;
-   */
-  LabelTypeOtelfleet = 0,
-
-  /**
-   * For runtime information reported by the opamp supervisor,
-   * related to the collector distribution
-   *
-   * @generated from enum value: LabelTypeIdentifying = 1;
-   */
-  LabelTypeIdentifying = 1,
-
-  /**
-   * For runtime information reported by the opamp supervisor,
-   * related to the host information or other
-   *
-   * @generated from enum value: LabelTypeNonIdentifying = 2;
-   */
-  LabelTypeNonIdentifying = 2,
-}
-
-/**
- * Describes the enum common.v1alpha1.LabelType.
- */
-export const LabelTypeSchema: GenEnum<LabelType> = /*@__PURE__*/
-  enumDesc(file_pkg_api_common_v1alpha1_common, 1);
-
-/**
  * @generated from enum common.v1alpha1.VersionOrdering
  */
 export enum VersionOrdering {
@@ -228,5 +189,5 @@ export enum VersionOrdering {
  * Describes the enum common.v1alpha1.VersionOrdering.
  */
 export const VersionOrderingSchema: GenEnum<VersionOrdering> = /*@__PURE__*/
-  enumDesc(file_pkg_api_common_v1alpha1_common, 2);
+  enumDesc(file_pkg_api_common_v1alpha1_common, 1);
 

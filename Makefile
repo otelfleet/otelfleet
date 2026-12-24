@@ -51,7 +51,7 @@ testenv:
 testenv-rebuild: build
 	cd internal/testenv && GOWORK=off go run ./cmd
 
-build-plugins:
+build-plugins: get-weaver
 	$(foreach p,$(PLUGINS),CGO_ENABLED=0 go build --ldflags="$(GOLDFLAGS)" -o $(PLUGINS_DIR)/plugin_$(p) ./cmd/plugin/$(p) &&) true
 
 get-weaver:
@@ -71,8 +71,6 @@ get-weaver:
 	echo "$$stamp" > $(WEAVER_DIST)/.version; \
 	rm -rf $(WEAVER_DOWNLOAD)
 
-build-plugin-weaver: get-weaver
-	CGO_ENABLED=0 go build --ldflags="$(GOLDFLAGS)" -o $(PLUGINS_DIR)/plugin_weaver ./cmd/plugin/weaver
 
 build-dev:
 	go build -tags insecure -o ./bin/otelfleet ./cmd/server/main.go

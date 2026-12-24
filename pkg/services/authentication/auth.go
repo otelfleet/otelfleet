@@ -1,4 +1,4 @@
-package authorization
+package authentication
 
 import (
 	"context"
@@ -14,11 +14,13 @@ import (
 
 	"github.com/grafana/dskit/services"
 	"github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
+	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
+	bootstrapconnect "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1/v1alpha1connect"
 	"github.com/otelfleet/otelfleet/pkg/auth/session"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
 	otelfleetsvc "github.com/otelfleet/otelfleet/pkg/services"
+	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/zitadel/oidc/v3/pkg/client/rp"
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
@@ -37,13 +39,19 @@ const (
 type AuthService struct {
 	services.Service
 	gateway  *url.URL
-	cfg      *config.AuthConfig
+	cfg      *config.OIDCConfig
 	sessions *session.Store
-	party    atomic.Pointer[rp.RelyingParty]
+	tokens   object.KeyValue[*bootstrapv1alpha1.BootstrapToken]
+	rp       atomic.Pointer[rp.RelyingParty]
 }
 
-func NewAuthService(gateway *url.URL, cfg *config.AuthConfig, sessions *session.Store) *AuthService {
-	a := &AuthService{gateway: gateway, cfg: cfg, sessions: sessions}
+func NewAuthService(
+	gateway *url.URL,
+	cfg *config.OIDCConfig,
+	sessions *session.Store,
+	tokens object.KeyValue[*bootstrapv1alpha1.BootstrapToken],
+) *AuthService {
+	a := &AuthService{gateway: gateway, cfg: cfg, sessions: sessions, tokens: tokens}
 	a.Service = services.NewBasicService(a.starting, a.running, nil)
 	return a
 }
@@ -56,7 +64,7 @@ func (a *AuthService) starting(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	a.party.Store(&party)
+	a.rp.Store(&party)
 	return nil
 }
 
@@ -65,7 +73,7 @@ func (a *AuthService) running(ctx context.Context) error {
 	return nil
 }
 
-func newRelyingParty(ctx context.Context, cfg *config.AuthConfig, callbackURL string) (rp.RelyingParty, error) {
+func newRelyingParty(ctx context.Context, cfg *config.OIDCConfig, callbackURL string) (rp.RelyingParty, error) {
 	hashKey := make([]byte, 32)
 	encryptKey := make([]byte, 32)
 	if _, err := rand.Read(hashKey); err != nil {
@@ -89,27 +97,30 @@ func (a *AuthService) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(`<!doctype html><title>OtelFleet</title><p>You are signed out.</p><a href="/auth/login">Sign in</a>`))
 	}).Methods(http.MethodGet)
-	reg.WithAuth(otelfleetsvc.AuthPolicy{Authenticator: a}).HandleFunc("/auth/logout", a.logout).Methods(http.MethodPost)
+	authMw := reg.WithAuth(otelfleetsvc.AuthPolicy{})
+	authMw.HandleFunc("/auth/logout", a.logout).Methods(http.MethodPost)
+	bootstrapconnect.RegisterTokenServiceHandler(authMw.Router(), a, authMw.ConnectOptions()...)
 }
 
-func (a *AuthService) AuthenticateRequest(ctx context.Context, r *http.Request) (authenticator.Connection, error) {
+// Authenticate requires a valid session cookie when OIDC is enabled, and a
+// same-origin Origin header on state-changing and websocket requests.
+func (a *AuthService) Authenticate(ctx context.Context, r *http.Request) error {
 	if a.cfg == nil {
-		return authenticator.Connection{Method: authenticator.AuthMethodNone}, nil
+		return nil
 	}
-	if a.party.Load() == nil {
-		return authenticator.Connection{}, status.Error(codes.Unavailable, "authentication is not ready")
+	if a.rp.Load() == nil {
+		return status.Error(codes.Unavailable, "authentication is not ready")
 	}
-	sess, err := a.lookup(ctx, r)
-	if err != nil {
-		return authenticator.Connection{}, err
+	if _, err := a.lookup(ctx, r); err != nil {
+		return err
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		origin, err := url.Parse(r.Header.Get("Origin"))
 		if err != nil || origin.Scheme != a.gateway.Scheme || origin.Host != a.gateway.Host {
-			return authenticator.Connection{}, status.Error(codes.PermissionDenied, "invalid request origin")
+			return status.Error(codes.PermissionDenied, "invalid request origin")
 		}
 	}
-	return authenticator.Connection{PrincipalID: sess.GetUserId(), Method: authenticator.AuthMethodSession}, nil
+	return nil
 }
 
 func (a *AuthService) lookup(ctx context.Context, r *http.Request) (*v1alpha1.Session, error) {
@@ -145,7 +156,7 @@ func (a *AuthService) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "OIDC is disabled", http.StatusNotFound)
 		return
 	}
-	party := a.party.Load()
+	party := a.rp.Load()
 	if party == nil {
 		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
 		return
@@ -163,7 +174,7 @@ func (a *AuthService) callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "OIDC is disabled", http.StatusNotFound)
 		return
 	}
-	party := a.party.Load()
+	party := a.rp.Load()
 	if party == nil {
 		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
 		return
@@ -205,7 +216,7 @@ func (a *AuthService) me(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"enabled": false})
 		return
 	}
-	if a.party.Load() == nil {
+	if a.rp.Load() == nil {
 		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
 		return
 	}
@@ -230,7 +241,7 @@ func (a *AuthService) logout(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, signedOut, http.StatusSeeOther)
 		return
 	}
-	party := a.party.Load()
+	party := a.rp.Load()
 	if party == nil {
 		http.Error(w, "authentication is not ready", http.StatusServiceUnavailable)
 		return

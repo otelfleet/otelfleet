@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	"github.com/samber/lo"
 	"google.golang.org/protobuf/proto"
@@ -16,6 +17,16 @@ type CollectorLabels struct {
 	Otelfleet      map[string]string
 }
 
+// AsLabels returns a flat map of all the attributes of an OpAmp instance.
+// The precendence is Identifying > NonIdentifying > Otelfleet
+func (c CollectorLabels) AsLabels() map[string]string {
+	ret := map[string]string{}
+	maps.Copy(ret, c.Otelfleet)
+	maps.Copy(ret, c.NonIdentifying)
+	maps.Copy(ret, c.Identifying)
+	return ret
+}
+
 type MatchResult struct {
 	ConfigRef string
 	// Names of the routes traversed, from the root to the matched route.
@@ -26,7 +37,7 @@ type MatchResult struct {
 }
 
 type Matcher interface {
-	Match(ctx context.Context, labels CollectorLabels) MatchResult
+	Match(ctx context.Context, labels map[string]string) MatchResult
 }
 
 func NewMatcher(pb *v1alpha1.Router) (Matcher, error) {
@@ -53,7 +64,6 @@ func convert(pb *v1alpha1.Router) (matcher, error) {
 	}
 	m.root = &root
 	return m, nil
-
 }
 
 func convertNode(route *v1alpha1.Route, defs map[string]*v1alpha1.Route, activePath map[string]struct{}) (node, error) {
@@ -112,7 +122,7 @@ type node struct {
 	children  []node
 }
 
-func (n node) Match(ctx context.Context, labels CollectorLabels) (MatchResult, bool) {
+func (n node) Match(ctx context.Context, labels map[string]string) (MatchResult, bool) {
 	for idx, child := range n.children {
 		res, ok := child.Match(ctx, labels)
 		if ok {
@@ -133,7 +143,7 @@ func (n node) Match(ctx context.Context, labels CollectorLabels) (MatchResult, b
 	return MatchResult{}, false
 }
 
-func (n node) matchSelf(ctx context.Context, labels CollectorLabels) bool {
+func (n node) matchSelf(ctx context.Context, labels map[string]string) bool {
 	for _, matcher := range n.matchers {
 		if !matcher.Match(ctx, labels) {
 			return false
@@ -147,7 +157,7 @@ type matcher struct {
 	defaultConfigRef string
 }
 
-func (m matcher) Match(ctx context.Context, labels CollectorLabels) MatchResult {
+func (m matcher) Match(ctx context.Context, labels map[string]string) MatchResult {
 	if m.root != nil {
 		if res, ok := m.root.Match(ctx, labels); ok {
 			return res

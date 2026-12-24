@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"sync"
 
 	"github.com/open-telemetry/opamp-go/client"
@@ -13,7 +14,9 @@ import (
 )
 
 type Configuration struct {
-	ServerURL    string
+	ServerURL string
+	// Header is sent with the connection request, e.g. the X-Token bootstrap token.
+	Header       http.Header
 	InstanceUID  types.InstanceUid
 	Description  *protobufs.AgentDescription
 	Capabilities protobufs.AgentCapabilities
@@ -82,6 +85,7 @@ func StartClient(ctx context.Context, cfg *Configuration) (*Client, error) {
 	}
 	if err := c.Start(ctx, types.StartSettings{
 		OpAMPServerURL: cfg.ServerURL,
+		Header:         cfg.Header,
 		InstanceUid:    cfg.InstanceUID,
 		Callbacks: types.Callbacks{
 			OnConnect:          c.onConnect,

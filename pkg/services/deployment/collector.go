@@ -198,7 +198,7 @@ func (a *DeploymentServer) MatchRouter(ctx context.Context, req *connect.Request
 		Identifying:    req.Msg.GetIdentifyingLabels(),
 		NonIdentifying: req.Msg.GetNonIdentifyingLabels(),
 		Otelfleet:      req.Msg.GetOtelfleetLabels(),
-	})
+	}.AsLabels())
 
 	return connect.NewResponse(&v1alpha1.MatchRouterResponse{
 		RoutePath:      res.Path,
@@ -226,7 +226,7 @@ func (a *DeploymentServer) incomingAssignment(ctx context.Context, req *routev1a
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 		l := util.CollectorDescriptionToLabels(desc)
-		configRef := matcher.Match(ctx, l).ConfigRef
+		configRef := matcher.Match(ctx, l.AsLabels()).ConfigRef
 		ret[desc.GetId()] = configRef
 	}
 	return ret, nil

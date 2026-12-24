@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/gorilla/mux"
-	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
@@ -157,14 +156,14 @@ func newTestServer(t *testing.T, sinks Sinks) *Server {
 	t.Helper()
 	cfg := &config.OTLPConfig{}
 	cfg.Sanitize("localhost:0")
-	return NewServer(cfg, authenticator.NewNoop(), sinks)
+	return NewServer(cfg, sinks)
 }
 
 func newHTTPServer(t *testing.T, s *Server) *httptest.Server {
 	t.Helper()
 	router := mux.NewRouter()
 	inst := otelfleet_svc.NewHTTPInstrumentation(router, slog.Default(), noopTracers{})
-	inst.Authenticator = authenticator.NewNoop()
+	inst.Authenticate = func(context.Context, *http.Request) error { return nil }
 	s.ConfigureHTTP(inst.ForService(serviceutil.OTLP))
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)

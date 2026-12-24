@@ -1,6 +1,6 @@
 import { MarkerType, type Edge, type Node } from 'reactflow';
 
-import { LabelType, MatchType } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
+import { MatchType } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
 import type { LabelFilterValues, RouteValues, RouterValues } from './router';
 
 export interface RouteNodeData {
@@ -37,17 +37,10 @@ const MATCH_TYPE_SYMBOLS: Record<MatchType, string> = {
   [MatchType.NRE]: '!~',
 };
 
-export const LABEL_TYPE_NAMES: Record<LabelType, string> = {
-  [LabelType.LabelTypeIdentifying]: 'identity',
-  [LabelType.LabelTypeNonIdentifying]: 'environment',
-  [LabelType.LabelTypeOtelfleet]: 'user-defined',
-};
-
 export function describeLabelFilter(filter: LabelFilterValues): string[] {
-  const scope = LABEL_TYPE_NAMES[filter.type];
   return filter.labels
     .filter((row) => row.key !== '')
-    .map((row) => `${scope} | ${row.key} ${MATCH_TYPE_SYMBOLS[row.matchType]} ${row.value}`);
+    .map((row) => `${row.key} ${MATCH_TYPE_SYMBOLS[row.matchType]} ${row.value}`);
 }
 
 export const ROOT_NODE_ID = 'root';

@@ -16,7 +16,6 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/grafana/dskit/services"
-	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/plugin"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
@@ -141,7 +140,7 @@ func serveHTTP(t *testing.T, s *Service) *httptest.Server {
 	t.Helper()
 	router := mux.NewRouter()
 	inst := otelfleet_svc.NewHTTPInstrumentation(router, slog.Default(), noopTracers{})
-	inst.Authenticator = authenticator.NewNoop()
+	inst.Authenticate = func(context.Context, *http.Request) error { return nil }
 	s.ConfigureHTTP(inst.ForService(serviceutil.Module("metrics-plugin")))
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)

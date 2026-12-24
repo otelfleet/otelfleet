@@ -4,7 +4,6 @@ import { anyPack, anyUnpack, type Any } from '@bufbuild/protobuf/wkt';
 import {
   KeyPairFilterSchema,
   LabelFilterSchema,
-  LabelType,
   MatchType,
   type LabelFilter,
 } from '../gen/api/pkg/api/common/v1alpha1/common_pb';
@@ -26,8 +25,20 @@ export interface LabelRow {
   value: string;
 }
 
+export interface LabelQueryRow {
+  key: string;
+  value: string;
+}
+
+export function toLabels(rows: LabelQueryRow[]): { [key: string]: string } {
+  const labels: { [key: string]: string } = {};
+  for (const row of rows) {
+    if (row.key !== '') labels[row.key] = row.value;
+  }
+  return labels;
+}
+
 export interface LabelFilterValues {
-  type: LabelType;
   labels: LabelRow[];
 }
 
@@ -52,33 +63,18 @@ export const MATCH_TYPE_OPTIONS = [
   { value: String(MatchType.NRE), label: '!~' },
 ];
 
-export const LABEL_TYPE_OPTIONS = [
-  { value: String(LabelType.LabelTypeIdentifying), label: 'Collector identity' },
-  { value: String(LabelType.LabelTypeNonIdentifying), label: 'Collector environment' },
-  { value: String(LabelType.LabelTypeOtelfleet), label: 'User-defined' },
+// Defaults set by opampextension's createAgentDescription; agents may report more.
+export const LABEL_KEY_SUGGESTIONS: { key: string; description: string }[] = [
+  { key: 'service.instance.id', description: 'Unique ID of the collector instance' },
+  { key: 'service.name', description: 'Collector distribution' },
+  { key: 'service.version', description: 'Version of the collector build' },
+  { key: 'host.arch', description: 'CPU architecture of the host, e.g. amd64' },
+  { key: 'host.name', description: 'Hostname of the machine running the collector' },
+  { key: 'os.description', description: 'Human-readable OS version, e.g. Alpine 3.24.1' },
+  { key: 'os.type', description: 'Operating system, e.g. linux' },
 ];
 
-export const LABEL_TYPE_DESCRIPTIONS: Record<LabelType, string> = {
-  [LabelType.LabelTypeIdentifying]: 'Reported by the collector, the OpenTelemetryCollector information',
-  [LabelType.LabelTypeNonIdentifying]: 'Reported by the collector: the OpenTelemetryCollector host information',
-  [LabelType.LabelTypeOtelfleet]: 'Labels you assign in OtelFleet',
-};
-
-// Defaults set by opampextension's createAgentDescription; agents may report more.
-export const LABEL_KEY_SUGGESTIONS: Record<LabelType, { key: string; description: string }[]> = {
-  [LabelType.LabelTypeIdentifying]: [
-    { key: 'service.instance.id', description: 'Unique ID of the collector instance' },
-    { key: 'service.name', description: 'Collector distribution' },
-    { key: 'service.version', description: 'Version of the collector build' },
-  ],
-  [LabelType.LabelTypeNonIdentifying]: [
-    { key: 'host.arch', description: 'CPU architecture of the host, e.g. amd64' },
-    { key: 'host.name', description: 'Hostname of the machine running the collector' },
-    { key: 'os.description', description: 'Human-readable OS version, e.g. Alpine 3.24.1' },
-    { key: 'os.type', description: 'Operating system, e.g. linux' },
-  ],
-  [LabelType.LabelTypeOtelfleet]: [],
-};
+export const LABEL_KEYS = LABEL_KEY_SUGGESTIONS.map((s) => s.key);
 
 export const LABEL_VALUE_SUGGESTIONS: Record<string, string[]> = {
   'service.name': ['otelcol', 'otelcol-contrib', 'otelcol-otlp', 'otelcol-k8s', 'otelcol-ebpf-profiler'],
@@ -98,7 +94,7 @@ export function emptyLabelRow(): LabelRow {
 }
 
 export function emptyLabelFilterValues(): LabelFilterValues {
-  return { type: LabelType.LabelTypeIdentifying, labels: [emptyLabelRow()] };
+  return { labels: [emptyLabelRow()] };
 }
 
 export function emptyRouteValues(name = ''): RouteValues {
@@ -157,7 +153,6 @@ function toRouteValues(pb: Route): RouteValues {
 
 function toLabelFilter(values: LabelFilterValues): LabelFilter {
   return create(LabelFilterSchema, {
-    type: values.type,
     filters: values.labels
       .filter((row) => row.key !== '')
       .map((row) =>
@@ -171,7 +166,6 @@ function toLabelFilter(values: LabelFilterValues): LabelFilter {
 
 function toLabelFilterValues(pb: LabelFilter): LabelFilterValues {
   return {
-    type: pb.type,
     labels: pb.filters.map((f) => ({
       matchType: f.matchType,
       key: f.label?.key ?? '',

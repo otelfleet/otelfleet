@@ -14,7 +14,6 @@ import (
 	"github.com/open-telemetry/opamp-go/server/types"
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 	resourcesv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/auth/authenticator"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
@@ -66,8 +65,7 @@ type CollectorHandler struct {
 	// small optimization to prevent duplicate puts to the KV store.
 	previousCapabilies uint64
 
-	agentCA   []byte
-	principal authenticator.Connection
+	agentCA []byte
 }
 
 func NewCollectorHandler(
@@ -81,7 +79,6 @@ func NewCollectorHandler(
 	mgr deployment.Manager,
 	collectorConfigs object.KeyValue[*resourcesv1alpha1.CollectorConfig],
 	nameGen util.NameGenerator,
-	principal authenticator.Connection,
 	agentCa []byte,
 	tracer trace.Tracer,
 ) *CollectorHandler {
@@ -96,7 +93,6 @@ func NewCollectorHandler(
 		mgr:                  mgr,
 		collectorConfigs:     collectorConfigs,
 		nameGen:              nameGen,
-		principal:            principal,
 		agentCA:              agentCa,
 		tracer:               tracer,
 	}
@@ -490,7 +486,7 @@ func (s *CollectorHandler) filteredConfig(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	configRef, err := s.configFilterSync.Match(ctx, labels)
+	configRef, err := s.configFilterSync.Match(ctx, labels.AsLabels())
 	if err != nil {
 		return "", err
 	}
