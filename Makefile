@@ -21,22 +21,22 @@ DAGGER_BUILD := $(DAGGER) api call build
 DAGGER_GOTARGET := --goos=$(shell $(GO) env GOOS) --goarch=$(shell $(GO) env GOARCH)
 DAGGER_BINARIES := $(DAGGER_BUILD) binaries --version=$(VERSION) --commit=$(GITCOMMIT) $(DAGGER_GOTARGET)
 
-build: build-ui build-go
+# setup-ui is for the IDE; build-ui does not need it.
+build: setup-ui build-ui build-go
 
-# Local node_modules for the IDE and storybook; reinstalls only when the
-# lockfile changes. Dagger builds the UI with its own copy.
-UI_DEPS := ui/node_modules/.package-lock.json
+UI_MODULES := ui/node_modules
+UI_DEPS := $(UI_MODULES)/.package-lock.json
 
+# touch: Dagger exports keep the mtime of the cached install.
 $(UI_DEPS): ui/package.json ui/package-lock.json
-	cd ui && npm ci --ignore-scripts
+	rm -rf $(UI_MODULES)
+	$(DAGGER_BUILD) node-modules $(DAGGER_GOTARGET) --output=$(UI_MODULES)
+	touch $@
 
 setup-ui: $(UI_DEPS)
 
-# --output merges, so export beside dist and swap to drop stale assets.
-build-ui: setup-ui
-	rm -rf $(UI_DIST).new
-	$(DAGGER_BUILD) ui --output=$(UI_DIST).new
-	rm -rf $(UI_DIST) && mv $(UI_DIST).new $(UI_DIST)
+build-ui:
+	$(DAGGER_BUILD) ui export --path=$(UI_DIST) --wipe
 
 storybook: setup-ui
 	cd ui && npm run storybook
