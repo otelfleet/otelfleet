@@ -64,15 +64,7 @@ func New(
 // UI returns the built UI, the contents of pkg/services/ui/dist. It runs
 // the two halves of `npm run build`, tsc -b and vite build, in parallel.
 func (m *Build) UI(ctx context.Context) (*core.Directory, error) {
-	// npm ci depends only on the lockfile, so source edits skip the install.
-	deps := m.UISource.Filter(core.DirectoryFilterOpts{Include: []string{"package.json", "package-lock.json"}})
-	src := core.NewContainer().
-		From(m.NodeImage).
-		WithMountedCache("/root/.npm", core.NewCacheVolume("otelfleet-npm")).
-		WithWorkdir("/src/ui").
-		WithDirectory(".", deps).
-		WithExec([]string{"npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"}).
-		WithDirectory(".", m.UISource)
+	src := m.npmInstall().WithDirectory(".", m.UISource)
 	typecheck := src.WithExec([]string{"npx", "tsc", "-b"})
 	dist := src.WithExec([]string{"npx", "vite", "build"}).Directory("/src/pkg/services/ui/dist")
 
@@ -83,6 +75,35 @@ func (m *Build) UI(ctx context.Context) (*core.Directory, error) {
 		return nil, err
 	}
 	return dist.WithNewFile(".gitkeep", ""), nil
+}
+
+// NodeModules returns ui/node_modules for a goos/goarch host. Linux means glibc.
+func (m *Build) NodeModules(
+	// +default="linux"
+	goos string,
+	// +default="amd64"
+	goarch string,
+) *core.Directory {
+	cpu := goarch
+	if goarch == "amd64" {
+		cpu = "x64"
+	}
+	flags := []string{"--os=" + goos, "--cpu=" + cpu}
+	if goos == "linux" {
+		flags = append(flags, "--libc=glibc")
+	}
+	return m.npmInstall(flags...).Directory("node_modules")
+}
+
+// npmInstall must not depend on UI sources, or every edit reinstalls.
+func (m *Build) npmInstall(flags ...string) *core.Container {
+	deps := m.UISource.Filter(core.DirectoryFilterOpts{Include: []string{"package.json", "package-lock.json"}})
+	return core.NewContainer().
+		From(m.NodeImage).
+		WithMountedCache("/root/.npm", core.NewCacheVolume("otelfleet-npm")).
+		WithWorkdir("/src/ui").
+		WithDirectory(".", deps).
+		WithExec(append([]string{"npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"}, flags...))
 }
 
 // Weaver returns the weaver binary for goos/goarch, verified against the

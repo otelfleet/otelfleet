@@ -142,6 +142,27 @@ func DaggerDispatch(ctx context.Context, parentJSON []byte, parentName string, f
 				}
 			}
 			return (*Build).Binaries(&parent, ctx, version, commit, goos, goarch, targets)
+		case "NodeModules":
+			var parent Build
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var goos string
+			if inputArgs["goos"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["goos"]), &goos)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg goos", err))
+				}
+			}
+			var goarch string
+			if inputArgs["goarch"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["goarch"]), &goarch)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg goarch", err))
+				}
+			}
+			return (*Build).NodeModules(&parent, goos, goarch), nil
 		case "UI":
 			var parent Build
 			err = json.Unmarshal(parentJSON, &parent)
