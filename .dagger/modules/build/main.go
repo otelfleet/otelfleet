@@ -1,9 +1,7 @@
 // Package build builds otelfleet's UI, server and plugins.
 //
-// Each binary gets only the inputs it embeds: a UI change relinks only the
-// server, a weaver bump relinks only plugin_weaver. Go and npm caches live in
-// cache volumes that survive source changes, so a cache miss recompiles only
-// the packages that changed.
+// Each binary gets the dependencies it requires. It heavily uses caching
+// to speed up NPM & go builds.
 package build
 
 import (
