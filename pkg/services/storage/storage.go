@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 
 	"connectrpc.com/connect"
 	"github.com/cockroachdb/pebble/v2"
@@ -21,18 +22,20 @@ import (
 )
 
 type StorageService struct {
-	protoStore object.TypeURLStore
+	protoStore *stoppingWrapper
 	cfg        *config.StorageConfig
 
 	services.Service
 
 	// set if filesystem is set
 	pebbleDB *pebble.DB
-	v1alpha1connect.KeyValueServiceHandler
+	handler  v1alpha1connect.KeyValueServiceHandler
 }
 
-var _ services.Service = (*StorageService)(nil)
-var _ otelfleet_svc.HTTPService = (*StorageService)(nil)
+var (
+	_ services.Service          = (*StorageService)(nil)
+	_ otelfleet_svc.HTTPService = (*StorageService)(nil)
+)
 
 // var _ types.KVBroker = (*StorageService)(nil)
 
@@ -62,7 +65,7 @@ func NewStorageService(
 		kv := broker.KeyValue("")
 		protoSchema := basekv.NewTypeURLStore(kv, basekv.WithTracerProvider(tracerProvider))
 		protoStore = protoSchema
-		s.KeyValueServiceHandler = transport.NewKVServer(protoSchema)
+		s.handler = transport.NewKVServer(protoSchema)
 	}
 	if cfg.Client != nil {
 		logger.With("client-addr", cfg.Client.HttpAddr).Info("starting storage in remote mode")
@@ -74,9 +77,12 @@ func NewStorageService(
 			options...,
 		)
 		protoStore = otelgrpc.NewRemoteKV(client)
-		s.KeyValueServiceHandler = transport.NewErroringServer(connect.CodeUnimplemented, fmt.Errorf("unimplemented"))
+		s.handler = transport.NewErroringServer(connect.CodeUnimplemented, fmt.Errorf("unimplemented"))
 	}
-	s.protoStore = protoStore
+	s.protoStore = &stoppingWrapper{
+		underlying:        protoStore,
+		shutdownRequested: atomic.Bool{},
+	}
 	s.Service = services.NewBasicService(s.starting, s.running, s.stopping)
 	return s, nil
 }
@@ -91,6 +97,7 @@ func (s *StorageService) running(ctx context.Context) error {
 }
 
 func (s *StorageService) stopping(_ error) error {
+	s.protoStore.SignalShutdown()
 	if s.cfg.File != nil && s.pebbleDB != nil {
 		return s.pebbleDB.Close()
 	}
@@ -103,5 +110,5 @@ func (s *StorageService) Schema() object.TypeURLStore {
 
 func (s *StorageService) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
 	reg = reg.WithAuth(otelfleet_svc.AuthPolicy{})
-	v1alpha1connect.RegisterKeyValueServiceHandler(reg.Router(), s, reg.ConnectOptions()...)
+	v1alpha1connect.RegisterKeyValueServiceHandler(reg.Router(), s.handler, reg.ConnectOptions()...)
 }
