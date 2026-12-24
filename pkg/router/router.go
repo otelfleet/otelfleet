@@ -44,6 +44,17 @@ func NewMatcher(pb *v1alpha1.Router) (Matcher, error) {
 	return convert(pb)
 }
 
+type noopMatcher struct{}
+
+func (noopMatcher) Match(context.Context, map[string]string) MatchResult {
+	return MatchResult{}
+}
+
+// NewNoopMatcher returns a Matcher that never matches and has no default config.
+func NewNoopMatcher() Matcher {
+	return noopMatcher{}
+}
+
 func convert(pb *v1alpha1.Router) (matcher, error) {
 	defs := pb.GetDefs()
 	defsMap := lo.Associate(defs, func(r *v1alpha1.Route) (string, *v1alpha1.Route) {

@@ -58,13 +58,7 @@ func NewConfigFilterSync(opts ConfigFilterSyncOptions) *ConfigFilterSync {
 
 func (s *ConfigFilterSync) Start(ctx context.Context) error {
 	// TODO : we should definitely do a backoff.Retry here for starting.
-	syncErr := s.sync(ctx)
-	if grpcutil.IsError(codes.NotFound, syncErr) {
-		// TODO : should we bootstrap a router when its not found?
-		// TODO : do we need to enforce a default global config?
-		return nil
-	}
-	return syncErr
+	return s.sync(ctx)
 }
 
 func (s *ConfigFilterSync) Stopping() {
@@ -90,6 +84,13 @@ func (s *ConfigFilterSync) sync(ctx context.Context) error {
 	ctx, span := s.tracer.Start(ctx, "OpAmp.ConfigFilterSync")
 	defer span.End()
 	pbRouter, err := s.routerKV.Get(ctx, "global")
+	if grpcutil.IsError(codes.NotFound, err) {
+		// TODO : should we bootstrap a router when its not found?
+		// TODO : do we need to enforce a default global config?
+		matcher := router.NewNoopMatcher()
+		s.curRouter.Store(&matcher)
+		return nil
+	}
 	if err != nil {
 		return err
 	}
