@@ -4,12 +4,12 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/router"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	commonv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/common/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/router"
 )
 
 func TestRouter_Empty(t *testing.T) {
@@ -83,7 +83,6 @@ func TestRouter_Matching(t *testing.T) {
 			assert.Equal(t, tc.wantRef, m.Match(t.Context(), tc.labels).ConfigRef)
 		})
 	}
-
 }
 
 func filter(mt commonv1alpha1.MatchType, key, value string) *commonv1alpha1.LabelFilter {
@@ -238,7 +237,6 @@ func TestRouter_MatchingTree(t *testing.T) {
 
 func TestRouter_Invalid(t *testing.T) {
 	t.Run("invalid regex", func(t *testing.T) {
-
 		_, err := regexp.Compile("[invalid")
 		assert.Error(t, err)
 

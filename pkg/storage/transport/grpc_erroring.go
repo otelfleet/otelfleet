@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
+
 	"github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1/v1alpha1connect"
 )
@@ -29,12 +30,15 @@ func (e *erroringServer) Get(context.Context, *connect.Request[v1alpha1.GetReque
 func (e *erroringServer) Put(context.Context, *connect.Request[v1alpha1.PutRequest]) (*connect.Response[v1alpha1.PutResponse], error) {
 	return nil, connect.NewError(e.code, e.err)
 }
+
 func (e *erroringServer) ListKeys(context.Context, *connect.Request[v1alpha1.ListKeysRequest]) (*connect.Response[v1alpha1.ListKeysResponse], error) {
 	return nil, connect.NewError(e.code, e.err)
 }
+
 func (e *erroringServer) List(context.Context, *connect.Request[v1alpha1.ListRequest]) (*connect.Response[v1alpha1.ListResponse], error) {
 	return nil, connect.NewError(e.code, e.err)
 }
+
 func (e *erroringServer) Delete(context.Context, *connect.Request[v1alpha1.DeleteRequest]) (*connect.Response[v1alpha1.DeleteResponse], error) {
 	return nil, connect.NewError(e.code, e.err)
 }

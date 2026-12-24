@@ -1,11 +1,7 @@
-.PHONY: build build-ui build-agent build-go build-server build-plugins build-plugin-weaver get-weaver build-dev test cover clean example storybook testenv testenv-rebuild
+.PHONY: build build-ui build-go build-server build-plugins get-weaver setup-ui test cover clean example storybook testenv testenv-rebuild
 
 VERSION ?= $(shell git describe --tags --always --dirty)
 GITCOMMIT := $(shell git rev-parse --short HEAD)
-
-GOLDFLAGS = -X github.com/otelfleet/otelfleet/pkg/version.Version=${VERSION} \
-	-X github.com/otelfleet/otelfleet/pkg/version.Commit=${GITCOMMIT}
-
 
 GO ?= go
 # Set any default go test build tags
@@ -14,36 +10,49 @@ GO_TESTFLAGS := -race
 
 UI_DIST := pkg/services/ui/dist
 PLUGINS_DIR := ./plugins
-PLUGINS := metrics logs traces weaver
-
-WEAVER_VERSION ?= 0.28.0
+# Each plugin is its own Go module, which ./... from the root skips.
+PLUGIN_MODULES := cmd/plugin/metrics cmd/plugin/logs cmd/plugin/traces cmd/plugin/weaver
+GOTESTSUM = $(GO) tool -modfile=$(CURDIR)/go.mod gotestsum --rerun-fails --packages="./..." --
 WEAVER_DIST := cmd/plugin/weaver/dist
-WEAVER_ARCH := $(subst amd64,x86_64,$(subst arm64,aarch64,$(shell go env GOARCH)))
-WEAVER_OS := $(subst linux,unknown-linux-musl,$(subst darwin,apple-darwin,$(shell go env GOOS)))
-WEAVER_TARGET ?= $(WEAVER_ARCH)-$(WEAVER_OS)
-WEAVER_ASSET := weaver-$(WEAVER_TARGET).tar.xz
-WEAVER_URL := https://github.com/open-telemetry/weaver/releases/download/v$(WEAVER_VERSION)/$(WEAVER_ASSET)
-WEAVER_DOWNLOAD := $(WEAVER_DIST)/.download
+
+# Builds run in the Dagger module at .dagger/modules/build.
+DAGGER ?= dagger
+DAGGER_BUILD := $(DAGGER) api call build
+DAGGER_GOTARGET := --goos=$(shell $(GO) env GOOS) --goarch=$(shell $(GO) env GOARCH)
+DAGGER_BINARIES := $(DAGGER_BUILD) binaries --version=$(VERSION) --commit=$(GITCOMMIT) $(DAGGER_GOTARGET)
 
 build: build-ui build-go
 
-setup-ui:
+# Local node_modules for the IDE and storybook; reinstalls only when the
+# lockfile changes. Dagger builds the UI with its own copy.
+UI_DEPS := ui/node_modules/.package-lock.json
+
+$(UI_DEPS): ui/package.json ui/package-lock.json
 	cd ui && npm ci --ignore-scripts
 
-build-ui:
-	cd ui && npm run build
-	touch $(UI_DIST)/.gitkeep
+setup-ui: $(UI_DEPS)
 
-storybook: 
+# --output merges, so export beside dist and swap to drop stale assets.
+build-ui: setup-ui
+	rm -rf $(UI_DIST).new
+	$(DAGGER_BUILD) ui --output=$(UI_DIST).new
+	rm -rf $(UI_DIST) && mv $(UI_DIST).new $(UI_DIST)
+
+storybook: setup-ui
 	cd ui && npm run storybook
 
-build-agent:
-	CGO_ENABLED=0 go build --ldflags="$(GOLDFLAGS)" -o ./bin/agent ./cmd/agent/main.go
-
-build-go: build-server build-plugins
+build-go:
+	$(DAGGER_BINARIES) --output=.
 
 build-server:
-	CGO_ENABLED=0 go build --ldflags="$(GOLDFLAGS)" -o ./bin/otelfleet ./cmd/server/main.go
+	$(DAGGER_BINARIES) --targets=server --output=.
+
+build-plugins:
+	$(DAGGER_BINARIES) --targets=metrics,logs,traces,weaver --output=.
+
+# Places weaver where cmd/plugin/weaver embeds it, for builds outside Dagger.
+get-weaver:
+	$(DAGGER_BUILD) weaver $(DAGGER_GOTARGET) --output=$(WEAVER_DIST)/weaver
 
 testenv:
 	cd internal/testenv && GOWORK=off go run ./cmd
@@ -51,43 +60,22 @@ testenv:
 testenv-rebuild: build
 	cd internal/testenv && GOWORK=off go run ./cmd
 
-build-plugins: get-weaver
-	$(foreach p,$(PLUGINS),CGO_ENABLED=0 go build --ldflags="$(GOLDFLAGS)" -o $(PLUGINS_DIR)/plugin_$(p) ./cmd/plugin/$(p) &&) true
-
-get-weaver:
-	@set -e; stamp="$(WEAVER_VERSION) $(WEAVER_TARGET)"; \
-	if [ -f $(WEAVER_DIST)/weaver ] && [ "$$(cat $(WEAVER_DIST)/.version 2>/dev/null)" = "$$stamp" ]; then exit 0; fi; \
-	rm -rf $(WEAVER_DOWNLOAD); mkdir -p $(WEAVER_DOWNLOAD); \
-	curl -fsSL -o $(WEAVER_DOWNLOAD)/$(WEAVER_ASSET) $(WEAVER_URL); \
-	curl -fsSL -o $(WEAVER_DOWNLOAD)/$(WEAVER_ASSET).sha256 $(WEAVER_URL).sha256; \
-	want=$$(cut -d' ' -f1 $(WEAVER_DOWNLOAD)/$(WEAVER_ASSET).sha256); \
-	if command -v sha256sum >/dev/null; then got=$$(sha256sum $(WEAVER_DOWNLOAD)/$(WEAVER_ASSET) | cut -d' ' -f1); \
-	else got=$$(shasum -a 256 $(WEAVER_DOWNLOAD)/$(WEAVER_ASSET) | cut -d' ' -f1); fi; \
-	if [ "$$want" != "$$got" ]; then echo "$(WEAVER_ASSET): sha256 $$got, want $$want" >&2; exit 1; fi; \
-	tar -xJf $(WEAVER_DOWNLOAD)/$(WEAVER_ASSET) -C $(WEAVER_DOWNLOAD); \
-	bin=$$(find $(WEAVER_DOWNLOAD) -type f -name weaver | head -n1); \
-	if [ -z "$$bin" ]; then echo "no weaver binary in $(WEAVER_ASSET)" >&2; exit 1; fi; \
-	install -m 0755 "$$bin" $(WEAVER_DIST)/weaver; \
-	echo "$$stamp" > $(WEAVER_DIST)/.version; \
-	rm -rf $(WEAVER_DOWNLOAD)
-
-
-build-dev:
-	go build -tags insecure -o ./bin/otelfleet ./cmd/server/main.go
-	go build -tags insecure -o ./bin/agent ./cmd/agent/
-	$(foreach p,$(PLUGINS),go build -tags insecure -o $(PLUGINS_DIR)/plugin_$(p) ./cmd/plugin/$(p) &&) true
-
 test: ## Runs the go tests.
 	@echo "==> $@"
-	$(GO) tool gotestsum --rerun-fails --packages="./..." -- $(GO_TESTFLAGS) -tags "$(BUILDTAGS)"
+	@set -e; for m in . $(PLUGIN_MODULES); do \
+		echo "==> $@ $$m"; \
+		(cd $$m && $(GOTESTSUM) $(GO_TESTFLAGS) -tags "$(BUILDTAGS)"); \
+	done
 
 cover: ## Runs go test with coverage
 	@echo "==> $@"
 	@# coverage goes to a directory rather than -coverprofile so that tests
 	@# rerun by --rerun-fails add to it instead of overwriting it
 	@rm -rf .coverdata && mkdir -p .coverdata
-	$(GO) tool gotestsum --rerun-fails --packages="./..." -- \
-		$(GO_TESTFLAGS) -tags "$(BUILDTAGS)" -cover -args -test.gocoverdir=$(CURDIR)/.coverdata
+	@set -e; for m in . $(PLUGIN_MODULES); do \
+		echo "==> $@ $$m"; \
+		(cd $$m && $(GOTESTSUM) $(GO_TESTFLAGS) -tags "$(BUILDTAGS)" -cover -args -test.gocoverdir=$(CURDIR)/.coverdata); \
+	done
 	$(GO) tool covdata textfmt -i=.coverdata -o coverage.txt
 	@sed -i.bak '/\.pb\.go\:/d' coverage.txt
 	@sed -i.bak '/\.connect\.go\:/d' coverage.txt
@@ -95,7 +83,7 @@ cover: ## Runs go test with coverage
 
 clean:
 	rm -rf ./otelfleet.kv/ $(PLUGINS_DIR)/
-	rm -rf $(WEAVER_DIST)/weaver $(WEAVER_DIST)/.version $(WEAVER_DOWNLOAD)
+	rm -f $(WEAVER_DIST)/weaver
 
 example:
 	./examples/certs/generate.sh

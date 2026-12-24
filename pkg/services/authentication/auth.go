@@ -13,6 +13,13 @@ import (
 	"time"
 
 	"github.com/grafana/dskit/services"
+	"github.com/zitadel/oidc/v3/pkg/client/rp"
+	httphelper "github.com/zitadel/oidc/v3/pkg/http"
+	"github.com/zitadel/oidc/v3/pkg/oidc"
+	"golang.org/x/oauth2"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
 	bootstrapconnect "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1/v1alpha1connect"
@@ -21,12 +28,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/logutil"
 	otelfleetsvc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
-	"github.com/zitadel/oidc/v3/pkg/client/rp"
-	httphelper "github.com/zitadel/oidc/v3/pkg/http"
-	"github.com/zitadel/oidc/v3/pkg/oidc"
-	"golang.org/x/oauth2"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 const (
@@ -83,7 +84,7 @@ func newRelyingParty(ctx context.Context, cfg *config.OIDCConfig, callbackURL st
 		return nil, fmt.Errorf("generating cookie encryption key: %w", err)
 	}
 	return rp.NewRelyingPartyOIDC(
-		ctx, cfg.IdPIssuer, cfg.IdPClientID, cfg.IdPClientSecret, callbackURL, cfg.IdPScopes,
+		ctx, cfg.IDPIssuer, cfg.IDPClientID, cfg.IDPClientSecret, callbackURL, cfg.IDPScopes,
 		rp.WithPKCE(httphelper.NewCookieHandler(hashKey, encryptKey)),
 	)
 }
@@ -92,7 +93,7 @@ func (a *AuthService) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
 	reg.HandleFunc("/auth/login", a.login).Methods(http.MethodGet)
 	reg.HandleFunc("/auth/callback", a.callback).Methods(http.MethodGet)
 	reg.HandleFunc("/auth/me", a.me).Methods(http.MethodGet)
-	reg.HandleFunc("/auth/signed-out", func(w http.ResponseWriter, r *http.Request) {
+	reg.HandleFunc("/auth/signed-out", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(`<!doctype html><title>OtelFleet</title><p>You are signed out.</p><a href="/auth/login">Sign in</a>`))

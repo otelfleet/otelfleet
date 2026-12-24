@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 
 	"connectrpc.com/connect"
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/grafana/dskit/services"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1/v1alpha1connect"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
@@ -17,32 +20,33 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
 	otelgrpc "github.com/otelfleet/otelfleet/pkg/storage/object/driver/grpc"
 	"github.com/otelfleet/otelfleet/pkg/storage/transport"
-	"go.opentelemetry.io/otel/trace"
 )
 
-type StorageService struct {
-	protoStore object.TypeURLStore
+type Service struct {
+	protoStore *stoppingWrapper
 	cfg        *config.StorageConfig
 
 	services.Service
 
 	// set if filesystem is set
 	pebbleDB *pebble.DB
-	v1alpha1connect.KeyValueServiceHandler
+	handler  v1alpha1connect.KeyValueServiceHandler
 }
 
-var _ services.Service = (*StorageService)(nil)
-var _ otelfleet_svc.HTTPService = (*StorageService)(nil)
+var (
+	_ services.Service          = (*Service)(nil)
+	_ otelfleet_svc.HTTPService = (*Service)(nil)
+)
 
-// var _ types.KVBroker = (*StorageService)(nil)
+// var _ types.KVBroker = (*Service)(nil)
 
 func NewStorageService(
 	logger *slog.Logger,
 	cfg *config.StorageConfig,
 	tracerProvider trace.TracerProvider,
 	clientOpts ...connect.ClientOption,
-) (*StorageService, error) {
-	s := &StorageService{
+) (*Service, error) {
+	s := &Service{
 		cfg: cfg,
 	}
 	var protoStore object.TypeURLStore
@@ -62,46 +66,50 @@ func NewStorageService(
 		kv := broker.KeyValue("")
 		protoSchema := basekv.NewTypeURLStore(kv, basekv.WithTracerProvider(tracerProvider))
 		protoStore = protoSchema
-		s.KeyValueServiceHandler = transport.NewKVServer(protoSchema)
+		s.handler = transport.NewKVServer(protoSchema)
 	}
 	if cfg.Client != nil {
-		logger.With("client-addr", cfg.Client.HttpAddr).Info("starting storage in remote mode")
+		logger.With("client-addr", cfg.Client.HTTPAddr).Info("starting storage in remote mode")
 		options := append([]connect.ClientOption{connect.WithHTTPGet()}, clientOpts...)
 		client := v1alpha1connect.NewKeyValueServiceClient(
 			http.DefaultClient,
 			// TODO : we need to validate the address is valid
-			"http://"+cfg.Client.HttpAddr,
+			"http://"+cfg.Client.HTTPAddr,
 			options...,
 		)
 		protoStore = otelgrpc.NewRemoteKV(client)
-		s.KeyValueServiceHandler = transport.NewErroringServer(connect.CodeUnimplemented, fmt.Errorf("unimplemented"))
+		s.handler = transport.NewErroringServer(connect.CodeUnimplemented, fmt.Errorf("unimplemented"))
 	}
-	s.protoStore = protoStore
+	s.protoStore = &stoppingWrapper{
+		underlying:        protoStore,
+		shutdownRequested: atomic.Bool{},
+	}
 	s.Service = services.NewBasicService(s.starting, s.running, s.stopping)
 	return s, nil
 }
 
-func (s *StorageService) starting(_ context.Context) error {
+func (s *Service) starting(_ context.Context) error {
 	return nil
 }
 
-func (s *StorageService) running(ctx context.Context) error {
+func (s *Service) running(ctx context.Context) error {
 	<-ctx.Done()
 	return nil
 }
 
-func (s *StorageService) stopping(_ error) error {
+func (s *Service) stopping(_ error) error {
+	s.protoStore.SignalShutdown()
 	if s.cfg.File != nil && s.pebbleDB != nil {
 		return s.pebbleDB.Close()
 	}
 	return nil
 }
 
-func (s *StorageService) Schema() object.TypeURLStore {
+func (s *Service) Schema() object.TypeURLStore {
 	return s.protoStore
 }
 
-func (s *StorageService) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
+func (s *Service) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
 	reg = reg.WithAuth(otelfleet_svc.AuthPolicy{})
-	v1alpha1connect.RegisterKeyValueServiceHandler(reg.Router(), s, reg.ConnectOptions()...)
+	v1alpha1connect.RegisterKeyValueServiceHandler(reg.Router(), s.handler, reg.ConnectOptions()...)
 }

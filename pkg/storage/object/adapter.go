@@ -4,9 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	keyvaluev1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
+
+	keyvaluev1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
 )
 
 func NewMessage[T proto.Message]() T {
@@ -35,11 +36,11 @@ func NewKeyValueAdapter[T proto.Message](
 }
 
 func (w *objectKVAdapter[T]) typeURL() string {
-	any, err := anypb.New(NewMessage[T]())
+	packed, err := anypb.New(NewMessage[T]())
 	if err != nil {
 		panic(err)
 	}
-	return any.GetTypeUrl()
+	return packed.GetTypeUrl()
 }
 
 func (w *objectKVAdapter[T]) Put(ctx context.Context, key string, obj T) error {
@@ -48,11 +49,11 @@ func (w *objectKVAdapter[T]) Put(ctx context.Context, key string, obj T) error {
 }
 
 func (w *objectKVAdapter[T]) PutRevision(ctx context.Context, key string, revision uint64, obj T) (uint64, error) {
-	any, err := anypb.New(obj)
+	packed, err := anypb.New(obj)
 	if err != nil {
 		return 0, err
 	}
-	stored, err := w.underlying.Put(ctx, any.GetTypeUrl(), key, revision, any)
+	stored, err := w.underlying.Put(ctx, packed.GetTypeUrl(), key, revision, packed)
 	if err != nil {
 		return 0, err
 	}
@@ -165,7 +166,7 @@ func revisionObjectFromEvent[T proto.Message](msg *keyvaluev1.WatchEvent) (Revis
 		}
 		return RevisionObject[T]{
 			// TODO: KeyValueObject carries no key, so Key is unset for modifications.
-			//Key:      "TODO",
+			// Key:      "TODO",
 			Revision: e.Modified.GetRevision(),
 			Object:   obj,
 		}, nil

@@ -6,11 +6,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/otelfleet/otelfleet/internal/testenv"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/server"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 type syncBuffer struct {
@@ -32,7 +33,7 @@ func (b *syncBuffer) String() string {
 
 func TestValidConfig(t *testing.T) {
 	cfg := &config.Config{
-		HttpListenAddr: "127.0.0.1:0",
+		HTTPListenAddr: "127.0.0.1:0",
 		GRPCListenAddr: "127.0.0.1:0",
 		Services:       []string{"storage"},
 		StorageConfig: &config.StorageConfig{
@@ -49,7 +50,7 @@ func TestValidConfig(t *testing.T) {
 
 func TestServerOptions(t *testing.T) {
 	cfg := &config.Config{
-		HttpListenAddr: "127.0.0.1:0",
+		HTTPListenAddr: "127.0.0.1:0",
 		GRPCListenAddr: "127.0.0.1:0",
 		Services:       []string{"gateway"},
 		StorageConfig: &config.StorageConfig{

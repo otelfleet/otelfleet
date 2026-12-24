@@ -13,6 +13,7 @@ import (
 
 	"github.com/lestrrat-go/jwx/jwa"
 	"github.com/lestrrat-go/jwx/jws"
+
 	"github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
 )
 

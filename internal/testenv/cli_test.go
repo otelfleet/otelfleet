@@ -11,9 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otelfleet/otelfleet/pkg/config"
 )
 
 func TestFindRepoRoot(t *testing.T) {
@@ -42,7 +43,7 @@ func TestLoadConfig(t *testing.T) {
 
 	cfg, err := loadConfig(valid)
 	require.NoError(t, err)
-	assert.Equal(t, "127.0.0.1:1", cfg.HttpListenAddr)
+	assert.Equal(t, "127.0.0.1:1", cfg.HTTPListenAddr)
 
 	_, err = loadConfig(invalid)
 	assert.ErrorContains(t, err, "decoding config file")
@@ -63,7 +64,7 @@ func TestApplyListenAddrs(t *testing.T) {
 		{
 			name: "config with addresses and advertise addresses",
 			cfg: &config.Config{
-				HttpListenAddr:       "0.0.0.0:1",
+				HTTPListenAddr:       "0.0.0.0:1",
 				GRPCListenAddr:       "0.0.0.0:2",
 				GatewayAdvertiseAddr: "example.test:3",
 				OpAMP:                &config.OpAMPConfig{ListenAddr: "0.0.0.0:4"},
@@ -73,7 +74,7 @@ func TestApplyListenAddrs(t *testing.T) {
 	} {
 		applyListenAddrs(tc.cfg, "127.0.0.1:10", "127.0.0.1:11", "127.0.0.1:12")
 
-		assert.Equal(t, "127.0.0.1:10", tc.cfg.HttpListenAddr, tc.name)
+		assert.Equal(t, "127.0.0.1:10", tc.cfg.HTTPListenAddr, tc.name)
 		assert.Equal(t, "127.0.0.1:11", tc.cfg.GRPCListenAddr, tc.name)
 		assert.Equal(t, "127.0.0.1:12", tc.cfg.OpAMP.ListenAddr, tc.name)
 		assert.Equal(t, "127.0.0.1:10", tc.cfg.GatewayAdvertiseAddr, tc.name)
@@ -189,10 +190,10 @@ type ctxT struct {
 
 func (t ctxT) Context() context.Context { return t.ctx }
 
-func startEnv(t *testing.T, ctx context.Context, grace time.Duration) *Environment {
+func startEnv(ctx context.Context, t *testing.T, grace time.Duration) *Environment {
 	t.Helper()
 	cfg := &config.Config{
-		HttpListenAddr: "127.0.0.1:0",
+		HTTPListenAddr: "127.0.0.1:0",
 		GRPCListenAddr: "127.0.0.1:0",
 		Services:       []string{"storage"},
 		StorageConfig: &config.StorageConfig{
@@ -208,7 +209,7 @@ func startEnv(t *testing.T, ctx context.Context, grace time.Duration) *Environme
 
 func TestStopEnv(t *testing.T) {
 	t.Run("well-behaved server", func(t *testing.T) {
-		env := startEnv(t, t.Context(), time.Second)
+		env := startEnv(t.Context(), t, time.Second)
 
 		err := stopEnv(env)
 
@@ -218,7 +219,7 @@ func TestStopEnv(t *testing.T) {
 
 	t.Run("signal cancels the server context before shutdown", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
-		env := startEnv(t, ctx, time.Second)
+		env := startEnv(ctx, t, time.Second)
 
 		cancel()
 		<-env.runEnded()

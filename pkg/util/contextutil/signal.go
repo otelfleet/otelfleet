@@ -47,5 +47,4 @@ func (s *Signal) Unbind(ch chan context.Context) {
 	s.mu.Lock()
 	delete(s.chs, ch)
 	s.mu.Unlock()
-
 }

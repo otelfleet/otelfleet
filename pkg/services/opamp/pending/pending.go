@@ -8,20 +8,20 @@ import (
 
 	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/open-telemetry/opamp-go/server/types"
-	servertypes "github.com/open-telemetry/opamp-go/server/types"
+
 	services_int "github.com/otelfleet/otelfleet/pkg/services"
 )
 
-type PendingCollectorHandler struct{}
+type CollectorHandler struct{}
 
-var _ services_int.OpAmpServerHandler = (*PendingCollectorHandler)(nil)
+var _ services_int.OpAmpServerHandler = (*CollectorHandler)(nil)
 
 // The following callbacks will never be called concurrently for the same
 // connection. They may be called concurrently for different connections.
 
 // OnConnected is called when an incoming OpAMP connection is successfully
 // established after OnConnecting() returns.
-func (h *PendingCollectorHandler) OnConnected(ctx context.Context, conn servertypes.Connection) {
+func (h *CollectorHandler) OnConnected(_ context.Context, _ types.Connection) {
 	panic("implement me")
 }
 
@@ -32,21 +32,21 @@ func (h *PendingCollectorHandler) OnConnected(ctx context.Context, conn serverty
 // If the return is not nil it will be sent as a response to the Agent.
 // For plain HTTP requests once OnMessage returns and the response is sent
 // to the Agent the OnConnectionClose message will be called immediately.
-func (h *PendingCollectorHandler) OnMessage(ctx context.Context, conn servertypes.Connection, message *protobufs.AgentToServer) *protobufs.ServerToAgent {
+func (h *CollectorHandler) OnMessage(_ context.Context, _ types.Connection, _ *protobufs.AgentToServer) *protobufs.ServerToAgent {
 	panic("implement me")
 }
 
 // OnConnectionClose is called when the OpAMP connection is closed.
-func (h *PendingCollectorHandler) OnConnectionClose(conn servertypes.Connection) {
+func (h *CollectorHandler) OnConnectionClose(_ types.Connection) {
 	panic("implement me")
 }
 
 // OnReadMessageError is called when an error occurs while reading or deserializing a message.
-func (h *PendingCollectorHandler) OnReadMessageError(conn servertypes.Connection, mt int, msgByte []byte, err error) {
+func (h *CollectorHandler) OnReadMessageError(_ types.Connection, _ int, _ []byte, _ error) {
 	panic("implement me")
 }
 
 // OnMessageResponseError is called when an error occurs while sending the response message from the OnMessage loop.
-func (h *PendingCollectorHandler) OnMessageResponseError(conn types.Connection, message *protobufs.ServerToAgent, err error) {
+func (h *CollectorHandler) OnMessageResponseError(_ types.Connection, _ *protobufs.ServerToAgent, _ error) {
 	panic("implement me")
 }

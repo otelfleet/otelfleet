@@ -9,10 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/otelfleet/otelfleet/internal/testenv/tui"
-	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otelfleet/otelfleet/internal/testenv/tui"
+	"github.com/otelfleet/otelfleet/pkg/config"
 )
 
 const (
@@ -40,7 +41,7 @@ func (b *syncBuffer) String() string {
 func startOpAMPEnv(t *testing.T) *Environment {
 	t.Helper()
 	cfg := &config.Config{
-		HttpListenAddr: "127.0.0.1:0",
+		HTTPListenAddr: "127.0.0.1:0",
 		GRPCListenAddr: "127.0.0.1:0",
 		Services:       []string{"gateway"},
 		StorageConfig: &config.StorageConfig{

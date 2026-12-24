@@ -10,13 +10,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/open-telemetry/opamp-go/client/types"
 	"github.com/open-telemetry/opamp-go/protobufs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/otelfleet/otelfleet/internal/testenv"
 	"github.com/otelfleet/otelfleet/internal/testenv/opamp"
 	deploymentv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1/v1alpha1connect"
 	opampsvc "github.com/otelfleet/otelfleet/pkg/services/opamp"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func StartClient(t *testing.T, env *testenv.Environment, cfg *opamp.Configuration) *opamp.Client {

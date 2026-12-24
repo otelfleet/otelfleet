@@ -12,6 +12,11 @@ import (
 
 	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/open-telemetry/opamp-go/server/types"
+	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 	resourcesv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/config"
@@ -25,10 +30,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/util"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 	"github.com/otelfleet/otelfleet/pkg/util/opamputil"
-	"go.opentelemetry.io/otel/trace"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var _ services_int.OpAmpServerHandler = (*CollectorHandler)(nil)
@@ -104,7 +105,7 @@ func NewCollectorHandler(
 // OnConnected is called when an incoming OpAMP connection is successfully
 // established after OnConnecting() returns.
 func (s *CollectorHandler) OnConnected(ctx context.Context, conn types.Connection) {
-	ctx, span := s.tracer.Start(ctx, "OpAmp.OnConnected")
+	_, span := s.tracer.Start(ctx, "OpAmp.OnConnected")
 	defer span.End()
 	s.logger.With("addr", conn.Connection().RemoteAddr().String()).Info("agent connected")
 }
@@ -342,7 +343,7 @@ func (s *CollectorHandler) OnConnectionClose(conn types.Connection) {
 }
 
 // OnReadMessageError is called when an error occurs while reading or deserializing a message.
-func (s *CollectorHandler) OnReadMessageError(conn types.Connection, mt int, msgByte []byte, err error) {
+func (s *CollectorHandler) OnReadMessageError(conn types.Connection, _ int, msgByte []byte, err error) {
 	_, span := s.tracer.Start(context.TODO(), "OpAmp.OnReadMessageError")
 	defer span.End()
 	s.logger.
@@ -358,7 +359,7 @@ func (s *CollectorHandler) OnMessageResponseError(conn types.Connection, message
 	defer span.End()
 	s.logger.
 		With("remote-addr", conn.Connection().RemoteAddr().String()).
-		With("msg", string(message.String())).
+		With("msg", message.String()).
 		With("err", err).
 		Error("failed to send server message to agent")
 }
@@ -373,7 +374,7 @@ func (s *CollectorHandler) updateConnectionState(ctx context.Context, msg *proto
 	now := time.Now()
 
 	if err != nil && status.Code(err) == codes.NotFound {
-		s.inst.SetConnectionState(
+		if err := s.inst.SetConnectionState(
 			ctx,
 			&v1alpha1.ConnectionStatus{
 				State:       v1alpha1.CollectorState_COLLECTOR_STATE_CONNECTED,
@@ -381,7 +382,9 @@ func (s *CollectorHandler) updateConnectionState(ctx context.Context, msg *proto
 				ConnectedAt: timestamppb.New(now),
 				Sequence:    msg.SequenceNum,
 			},
-		)
+		); err != nil {
+			s.logger.With("err", err).Error("failed to persist connection state")
+		}
 		return true
 	} else if err != nil {
 		// Actual storage error - log and request full state to be safe

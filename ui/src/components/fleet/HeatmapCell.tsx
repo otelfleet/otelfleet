@@ -4,7 +4,7 @@ import { memo } from 'react';
 import type { ComponentPropsWithRef, CSSProperties } from 'react';
 import type { StatusTone } from '../StatusBadge';
 import { ConfigSyncStatus } from '../../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
-import { configSyncStatusDisplay } from '../agents/agentTable';
+import { configSyncStatusDisplay } from '../agents/agentStatus';
 import { CollectorCard } from './CollectorCard';
 import { collectorTone, signalRollup, toneColor } from './fleetModel';
 import type { FleetCollector, Signal } from './fleetModel';

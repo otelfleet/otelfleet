@@ -33,7 +33,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "plugin_weaver:", err)
 		os.Exit(1)
 	}
-	err = syscall.Exec(target, append([]string{"weaver"}, os.Args[1:]...), os.Environ())
+	err = syscall.Exec(target, append([]string{"weaver"}, os.Args[1:]...), os.Environ()) //nolint:gosec // target is the embedded binary
 	fmt.Fprintln(os.Stderr, "plugin_weaver:", err)
 	os.Exit(1)
 }

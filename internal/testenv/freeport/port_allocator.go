@@ -143,7 +143,7 @@ func NewBlockPortAllocator(options ...BlockPortAllocatorOption) PortAllocator {
 		}
 	}
 
-	rand.New(b.randomSource).Shuffle(len(b.available), func(i, j int) { //nolint:gosec
+	rand.New(b.randomSource).Shuffle(len(b.available), func(i, j int) {
 		b.available[i], b.available[j] = b.available[j], b.available[i]
 	})
 

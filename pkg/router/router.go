@@ -18,7 +18,7 @@ type CollectorLabels struct {
 }
 
 // AsLabels returns a flat map of all the attributes of an OpAmp instance.
-// The precendence is Identifying > NonIdentifying > Otelfleet
+// The precedence is Identifying > NonIdentifying > Otelfleet
 func (c CollectorLabels) AsLabels() map[string]string {
 	ret := map[string]string{}
 	maps.Copy(ret, c.Otelfleet)
@@ -42,6 +42,17 @@ type Matcher interface {
 
 func NewMatcher(pb *v1alpha1.Router) (Matcher, error) {
 	return convert(pb)
+}
+
+type noopMatcher struct{}
+
+func (noopMatcher) Match(context.Context, map[string]string) MatchResult {
+	return MatchResult{}
+}
+
+// NewNoopMatcher returns a Matcher that never matches and has no default config.
+func NewNoopMatcher() Matcher {
+	return noopMatcher{}
 }
 
 func convert(pb *v1alpha1.Router) (matcher, error) {

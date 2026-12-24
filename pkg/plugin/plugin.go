@@ -7,8 +7,9 @@ import (
 	"context"
 
 	goplugin "github.com/hashicorp/go-plugin"
-	pluginv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/plugin/v1alpha1"
 	"google.golang.org/grpc"
+
+	pluginv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/plugin/v1alpha1"
 )
 
 type Kind string

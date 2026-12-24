@@ -6,6 +6,10 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/grafana/dskit/services"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/emptypb"
+
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1/v1alpha1connect"
 	routev1alpha1 "github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
@@ -14,40 +18,38 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/router"
 	otelfleetsvc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/util"
-
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-type DeploymentServer struct {
+type Server struct {
 	mgr deployment.Manager
 
 	services.Service
 }
 
-var _ v1alpha1connect.CollectorServiceHandler = (*DeploymentServer)(nil)
-var _ otelfleetsvc.HTTPService = (*DeploymentServer)(nil)
+var (
+	_ v1alpha1connect.CollectorServiceHandler = (*Server)(nil)
+	_ otelfleetsvc.HTTPService                = (*Server)(nil)
+)
 
-func NewDeploymentServer(mgr deployment.Manager) *DeploymentServer {
-	a := &DeploymentServer{
+func NewDeploymentServer(mgr deployment.Manager) *Server {
+	a := &Server{
 		mgr: mgr,
 	}
 	a.Service = services.NewBasicService(nil, a.running, nil)
 	return a
 }
 
-func (a *DeploymentServer) running(ctx context.Context) error {
+func (a *Server) running(ctx context.Context) error {
 	<-ctx.Done()
 	return nil
 }
 
-func (a *DeploymentServer) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
+func (a *Server) ConfigureHTTP(reg otelfleetsvc.HTTPRegistrar) {
 	reg = reg.WithAuth(otelfleetsvc.AuthPolicy{})
 	v1alpha1connect.RegisterCollectorServiceHandler(reg.Router(), a, reg.ConnectOptions()...)
 }
 
-func (a *DeploymentServer) ListCollectors(
+func (a *Server) ListCollectors(
 	ctx context.Context, req *connect.Request[v1alpha1.ListCollectorsRequest],
 ) (*connect.Response[v1alpha1.ListCollectorsResponse], error) {
 	collectors, err := a.mgr.List(ctx)
@@ -79,7 +81,7 @@ func (a *DeploymentServer) ListCollectors(
 	}), nil
 }
 
-func (a *DeploymentServer) GetCollector(ctx context.Context, req *connect.Request[v1alpha1.GetCollectorRequest]) (*connect.Response[v1alpha1.GetCollectorResponse], error) {
+func (a *Server) GetCollector(ctx context.Context, req *connect.Request[v1alpha1.GetCollectorRequest]) (*connect.Response[v1alpha1.GetCollectorResponse], error) {
 	collectorID := req.Msg.GetCollectorId()
 
 	domainCollector, err := a.mgr.Get(ctx, collectorID)
@@ -100,7 +102,7 @@ func (a *DeploymentServer) GetCollector(ctx context.Context, req *connect.Reques
 	}), nil
 }
 
-func (a *DeploymentServer) Status(ctx context.Context, req *connect.Request[v1alpha1.GetCollectorStatusRequest]) (*connect.Response[v1alpha1.GetCollectorStatusResponse], error) {
+func (a *Server) Status(ctx context.Context, req *connect.Request[v1alpha1.GetCollectorStatusRequest]) (*connect.Response[v1alpha1.GetCollectorStatusResponse], error) {
 	collectorID := req.Msg.GetCollectorId()
 
 	domainCollector, err := a.mgr.Get(ctx, collectorID)
@@ -121,7 +123,7 @@ func (a *DeploymentServer) Status(ctx context.Context, req *connect.Request[v1al
 	}), nil
 }
 
-func (a *DeploymentServer) DeleteCollector(ctx context.Context, req *connect.Request[v1alpha1.DeleteCollectorRequest]) (*connect.Response[emptypb.Empty], error) {
+func (a *Server) DeleteCollector(ctx context.Context, req *connect.Request[v1alpha1.DeleteCollectorRequest]) (*connect.Response[emptypb.Empty], error) {
 	collectorID := req.Msg.GetCollectorId()
 	if collectorID == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("collector_id must not be empty"))
@@ -142,7 +144,7 @@ func (a *DeploymentServer) DeleteCollector(ctx context.Context, req *connect.Req
 	return connect.NewResponse(&emptypb.Empty{}), nil
 }
 
-func (a *DeploymentServer) CollectorHistory(ctx context.Context, req *connect.Request[v1alpha1.GetCollectorHistoryRequest]) (*connect.Response[v1alpha1.GetCollectorHistoryResponse], error) {
+func (a *Server) CollectorHistory(ctx context.Context, req *connect.Request[v1alpha1.GetCollectorHistoryRequest]) (*connect.Response[v1alpha1.GetCollectorHistoryResponse], error) {
 	collectorID := req.Msg.GetCollectorId()
 	offset, limit := req.Msg.GetOffset(), req.Msg.GetLimit()
 
@@ -164,7 +166,7 @@ func (a *DeploymentServer) CollectorHistory(ctx context.Context, req *connect.Re
 	}), nil
 }
 
-func (a *DeploymentServer) ValidateRouter(ctx context.Context, req *connect.Request[v1alpha1.ValidateRouterRequest]) (*connect.Response[v1alpha1.ValidateRouterResponse], error) {
+func (a *Server) ValidateRouter(_ context.Context, req *connect.Request[v1alpha1.ValidateRouterRequest]) (*connect.Response[v1alpha1.ValidateRouterResponse], error) {
 	_, err := router.NewMatcher(req.Msg.GetRouter())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid router : %w", err))
@@ -172,7 +174,7 @@ func (a *DeploymentServer) ValidateRouter(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&v1alpha1.ValidateRouterResponse{}), nil
 }
 
-func (a *DeploymentServer) PreviewRouter(ctx context.Context, req *connect.Request[v1alpha1.PreviewRouterRequest]) (*connect.Response[v1alpha1.PreviewRouterResponse], error) {
+func (a *Server) PreviewRouter(ctx context.Context, req *connect.Request[v1alpha1.PreviewRouterRequest]) (*connect.Response[v1alpha1.PreviewRouterResponse], error) {
 	incoming, err := a.incomingAssignment(ctx, req.Msg.GetRouter())
 	if err != nil {
 		return nil, err
@@ -188,7 +190,7 @@ func (a *DeploymentServer) PreviewRouter(ctx context.Context, req *connect.Reque
 	}), nil
 }
 
-func (a *DeploymentServer) MatchRouter(ctx context.Context, req *connect.Request[v1alpha1.MatchRouterRequest]) (*connect.Response[v1alpha1.MatchRouterResponse], error) {
+func (a *Server) MatchRouter(ctx context.Context, req *connect.Request[v1alpha1.MatchRouterRequest]) (*connect.Response[v1alpha1.MatchRouterResponse], error) {
 	matcher, err := router.NewMatcher(req.Msg.GetRouter())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("expected a valid router : %w", err))
@@ -208,7 +210,7 @@ func (a *DeploymentServer) MatchRouter(ctx context.Context, req *connect.Request
 	}), nil
 }
 
-func (a *DeploymentServer) incomingAssignment(ctx context.Context, req *routev1alpha1.Router) (map[string]string, error) {
+func (a *Server) incomingAssignment(ctx context.Context, req *routev1alpha1.Router) (map[string]string, error) {
 	matcher, err := router.NewMatcher(req)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("expected a valid router : %w", err))

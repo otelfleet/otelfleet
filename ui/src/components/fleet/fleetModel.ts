@@ -8,7 +8,7 @@ import type {
     KeyValue,
 } from '../../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import type { StatusTone } from '../StatusBadge';
-import { collectorStateTone } from '../agents/agentTable';
+import { collectorStateTone } from '../agents/agentStatus';
 
 export type Signal = 'traces' | 'metrics' | 'logs';
 

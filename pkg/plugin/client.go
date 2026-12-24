@@ -13,8 +13,9 @@ import (
 	"time"
 
 	goplugin "github.com/hashicorp/go-plugin"
-	pluginv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/plugin/v1alpha1"
 	"google.golang.org/protobuf/types/known/durationpb"
+
+	pluginv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/plugin/v1alpha1"
 )
 
 type Options struct {
@@ -90,7 +91,7 @@ func (c *Client) clientConfig() *goplugin.ClientConfig {
 }
 
 func (c *Client) command() *exec.Cmd {
-	cmd := exec.Command(c.Plugin)
+	cmd := exec.Command(c.Plugin) //nolint:gosec // plugin path comes from server config
 	setParentDeathSignal(cmd)
 	return cmd
 }

@@ -4,10 +4,11 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/anypb"
+
 	keyvaluev1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1/v1alpha1connect"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
-	"google.golang.org/protobuf/types/known/anypb"
 )
 
 type StorageClient struct {
@@ -34,6 +35,7 @@ func (s *StorageClient) Put(ctx context.Context, typeURL, key string, revision u
 	}
 	return resp.Msg.GetObject(), nil
 }
+
 func (s *StorageClient) Get(ctx context.Context, typeURL, key string) (*keyvaluev1.KeyValueObject, error) {
 	resp, err := s.client.Get(ctx, connect.NewRequest(&keyvaluev1.GetRequest{
 		TypeUrl: typeURL,
@@ -44,6 +46,7 @@ func (s *StorageClient) Get(ctx context.Context, typeURL, key string) (*keyvalue
 	}
 	return resp.Msg.GetObject(), nil
 }
+
 func (s *StorageClient) GetRevision(ctx context.Context, typeURL, key string, revision uint64) (*keyvaluev1.KeyValueObject, error) {
 	resp, err := s.client.Get(ctx, connect.NewRequest(&keyvaluev1.GetRequest{
 		TypeUrl:  typeURL,
@@ -55,6 +58,7 @@ func (s *StorageClient) GetRevision(ctx context.Context, typeURL, key string, re
 	}
 	return resp.Msg.GetObject(), nil
 }
+
 func (s *StorageClient) ListKeys(ctx context.Context, typeURL string) ([]string, error) {
 	resp, err := s.client.ListKeys(ctx, connect.NewRequest(&keyvaluev1.ListKeysRequest{
 		TypeUrl: typeURL,
@@ -64,6 +68,7 @@ func (s *StorageClient) ListKeys(ctx context.Context, typeURL string) ([]string,
 	}
 	return resp.Msg.GetKeys(), nil
 }
+
 func (s *StorageClient) List(ctx context.Context, typeURL string) ([]*keyvaluev1.KeyValueObject, error) {
 	resp, err := s.client.List(ctx, connect.NewRequest(&keyvaluev1.ListRequest{
 		TypeUrl: typeURL,
@@ -73,6 +78,7 @@ func (s *StorageClient) List(ctx context.Context, typeURL string) ([]*keyvaluev1
 	}
 	return resp.Msg.GetObjects(), nil
 }
+
 func (s *StorageClient) Delete(ctx context.Context, typeURL, key string) error {
 	_, err := s.client.Delete(ctx, connect.NewRequest(&keyvaluev1.DeleteRequest{
 		TypeUrl: typeURL,
@@ -82,7 +88,14 @@ func (s *StorageClient) Delete(ctx context.Context, typeURL, key string) error {
 }
 
 func (s *StorageClient) History(ctx context.Context, typeURL, key string, offset, limit uint64) (*keyvaluev1.GetHistoryResponse, error) {
-	resp, err := s.client.History(ctx, connect.NewRequest(&keyvaluev1.GetHistoryRequest{}))
+	resp, err := s.client.History(ctx, connect.NewRequest(&keyvaluev1.GetHistoryRequest{
+		TypeUrl: typeURL,
+		Key:     key,
+		Query: &keyvaluev1.RangeRequest{
+			Offset: offset,
+			Limit:  limit,
+		},
+	}))
 	if err != nil {
 		return nil, err
 	}

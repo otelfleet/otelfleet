@@ -2,7 +2,7 @@ import { Box, Group, Paper, Text } from '@mantine/core';
 import { CollectorState } from '../../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import { StatusBadge } from '../StatusBadge';
 import type { StatusTone } from '../StatusBadge';
-import { collectorStateTone, configSyncStatusDisplay } from '../agents/agentTable';
+import { collectorStateTone, configSyncStatusDisplay } from '../agents/agentStatus';
 import { ScentRow } from './ScentRow';
 import { SignalHealthStrip } from './SignalHealthStrip';
 import { collectorTone, componentRollup, toneColor } from './fleetModel';

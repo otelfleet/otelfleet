@@ -8,6 +8,7 @@ import (
 	"testing/fstest"
 
 	"github.com/gorilla/mux"
+
 	"github.com/otelfleet/otelfleet/pkg/config"
 )
 
@@ -87,8 +88,8 @@ func TestStandaloneProxiesAPIPathsToUpstream(t *testing.T) {
 	defer upstream.Close()
 
 	assets := fstest.MapFS{"index.html": {Data: []byte(testIndex)}}
-	u := newTestService(t, &config.UIConfig{ApiURL: upstream.URL}, assets)
-	proxy, err := newUpstreamProxy(u.cfg.ApiURL)
+	u := newTestService(t, &config.UIConfig{APIURL: upstream.URL}, assets)
+	proxy, err := newUpstreamProxy(u.cfg.APIURL)
 	if err != nil {
 		t.Fatalf("newUpstreamProxy: %v", err)
 	}

@@ -6,18 +6,18 @@ import (
 	"log/slog"
 )
 
-type slogWrapper struct {
+type OpAMPLogger struct {
 	*slog.Logger
 }
 
-func (s *slogWrapper) Debugf(_ context.Context, format string, args ...any) {
+func (s *OpAMPLogger) Debugf(_ context.Context, format string, args ...any) {
 	s.Logger.Debug(fmt.Sprintf(format, args...))
 }
 
-func (s *slogWrapper) Errorf(_ context.Context, format string, args ...any) {
+func (s *OpAMPLogger) Errorf(_ context.Context, format string, args ...any) {
 	s.Logger.Error(fmt.Sprintf(format, args...))
 }
 
-func NewOpAMPLogger(logger *slog.Logger) *slogWrapper {
-	return &slogWrapper{logger}
+func NewOpAMPLogger(logger *slog.Logger) *OpAMPLogger {
+	return &OpAMPLogger{logger}
 }

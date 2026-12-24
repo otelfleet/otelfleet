@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/grafana/dskit/services"
+
 	"github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1/v1alpha1connect"
 	routev1alpha1 "github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
@@ -32,7 +33,7 @@ func NewServer(
 	return s
 }
 
-func (s *Server) start(ctx context.Context) error {
+func (s *Server) start(_ context.Context) error {
 	return nil
 }
 

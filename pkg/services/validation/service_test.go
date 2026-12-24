@@ -8,11 +8,12 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/otelfleet/otelfleet/pkg/api/validation/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/weaver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metricspb "go.opentelemetry.io/proto/otlp/metrics/v1"
+
+	"github.com/otelfleet/otelfleet/pkg/api/validation/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/weaver"
 )
 
 func TestServiceSampling(t *testing.T) {

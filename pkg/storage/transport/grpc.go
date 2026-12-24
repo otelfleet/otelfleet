@@ -5,12 +5,13 @@ import (
 	"io"
 
 	"connectrpc.com/connect"
+	"golang.org/x/sync/errgroup"
+	"google.golang.org/grpc/codes"
+
 	"github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1/v1alpha1connect"
 	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
-	"golang.org/x/sync/errgroup"
-	"google.golang.org/grpc/codes"
 )
 
 type GrpcKeyValue struct {
@@ -125,7 +126,9 @@ func (k *GrpcKeyValue) Watch(ctx context.Context, req *connect.Request[v1alpha1.
 				if !ok {
 					return io.EOF
 				}
-				srv.Send(msg)
+				if err := srv.Send(msg); err != nil {
+					return err
+				}
 			}
 		}
 	})

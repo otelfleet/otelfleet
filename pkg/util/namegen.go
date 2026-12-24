@@ -70,7 +70,7 @@ func NewNameGenerator(rnd *rand.Rand) *NameGenerator {
 
 func (g *NameGenerator) intn(n int) int {
 	if g.rnd == nil {
-		return rand.IntN(n)
+		return rand.IntN(n) //nolint:gosec // display names only
 	}
 	return g.rnd.IntN(n)
 }

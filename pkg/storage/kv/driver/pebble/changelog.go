@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/cockroachdb/pebble/v2"
+
 	"github.com/otelfleet/otelfleet/pkg/storage/kv"
 )
 

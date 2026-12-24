@@ -5,10 +5,11 @@ import (
 	"path"
 
 	"github.com/open-telemetry/opamp-go/protobufs"
+	"google.golang.org/protobuf/types/known/wrapperspb"
+
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
-	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
 type Manager interface {
@@ -141,13 +142,13 @@ func (i *instance) GetDescription(ctx context.Context) (*v1alpha1.CollectorDescr
 	desc.IdentifyingAttributes = convertKeyValues(attrs.GetIdentifyingAttributes())
 	desc.NonIdentifyingAttributes = convertKeyValues(attrs.GetNonIdentifyingAttributes())
 
-	cap, err := getProto[*wrapperspb.UInt64Value](ctx, i.genericStorage, i.capabiliesKey(i.deployID))
+	capabilities, err := getProto[*wrapperspb.UInt64Value](ctx, i.genericStorage, i.capabiliesKey(i.deployID))
 	if grpcutil.IsErrorNotFound(err) {
-		cap = wrapperspb.UInt64(uint64(0))
+		capabilities = wrapperspb.UInt64(uint64(0))
 	} else if err != nil {
 		return nil, err
 	}
-	desc.Capabilities = Capabilities(cap.GetValue()).ToStringSlice()
+	desc.Capabilities = Capabilities(capabilities.GetValue()).ToStringSlice()
 	return desc, nil
 }
 
@@ -200,8 +201,8 @@ func (i *instance) SetDescription(ctx context.Context, desc *protobufs.AgentDesc
 	return putProto(ctx, i.genericStorage, i.deployID, desc)
 }
 
-func (i *instance) SetCapabilities(ctx context.Context, cap uint64) error {
-	return putProto(ctx, i.genericStorage, i.capabiliesKey(i.deployID), wrapperspb.UInt64(cap))
+func (i *instance) SetCapabilities(ctx context.Context, capabilities uint64) error {
+	return putProto(ctx, i.genericStorage, i.capabiliesKey(i.deployID), wrapperspb.UInt64(capabilities))
 }
 
 func (i *instance) SetConnectionState(ctx context.Context, state *v1alpha1.ConnectionStatus) error {

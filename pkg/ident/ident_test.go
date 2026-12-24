@@ -4,12 +4,13 @@ import (
 	"crypto/sha256"
 	"testing"
 
-	"github.com/otelfleet/otelfleet/pkg/ident"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otelfleet/otelfleet/pkg/ident"
 )
 
 func TestIdentFromMAC(t *testing.T) {
-	provider, err := ident.IdFromMac(sha256.New(), "foo")
+	provider, err := ident.IDFromMac(sha256.New(), "foo")
 	require.NoError(t, err)
 
 	id1 := provider.UniqueIdentifier().UUID

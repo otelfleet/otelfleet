@@ -29,27 +29,13 @@ import { ConfigViewer } from '../ConfigViewer';
 import { useMonacoTheme } from '../../hooks/useMonacoTheme';
 import { Tag } from '../Tag';
 import { CollectorStateBadge, ConfigSyncStatusBadge, HealthBadge } from './agentTable';
+import { AGENT_TABS, AGENT_TAB_LABELS, isAgentTab, type AgentTab } from './agentTabs';
 
 /**
  * The assembled agent-detail view: header and the Health / Details /
  * Effective Config tabs. Purely presentational — the page container
  * ([AgentDetailPage]) handles data fetching.
  */
-export const AGENT_TABS = ['health', 'details', 'config', 'history'] as const;
-
-export type AgentTab = (typeof AGENT_TABS)[number];
-
-export const AGENT_TAB_LABELS: Record<AgentTab, string> = {
-    health: 'Health',
-    details: 'Details',
-    config: 'Effective Config',
-    history: 'History',
-};
-
-export function isAgentTab(value: string | null | undefined): value is AgentTab {
-    return AGENT_TABS.includes(value as AgentTab);
-}
-
 export function AgentDetailView({
     agent,
     status,

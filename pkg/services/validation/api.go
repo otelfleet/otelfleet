@@ -4,11 +4,12 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	"github.com/otelfleet/otelfleet/pkg/api/validation/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/validation/v1alpha1/v1alpha1connect"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/weaver/registry"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var _ v1alpha1connect.ValidationServiceHandler = (*Service)(nil)

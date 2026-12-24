@@ -5,14 +5,15 @@ import (
 	"path"
 	"sort"
 
-	keyvalue_v1alpha1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/storage/kv"
-	"github.com/otelfleet/otelfleet/pkg/storage/kv/revision"
-	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/protobuf/types/known/anypb"
+
+	keyvalue_v1alpha1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/storage/kv"
+	"github.com/otelfleet/otelfleet/pkg/storage/kv/revision"
+	"github.com/otelfleet/otelfleet/pkg/storage/object"
 )
 
 const (
@@ -22,7 +23,7 @@ const (
 type StorageProtoObject struct {
 	tracer      trace.Tracer
 	baseVersion string
-	revisions   *revision.RevisionEngine
+	revisions   *revision.Engine
 }
 
 type Option func(*StorageProtoObject)

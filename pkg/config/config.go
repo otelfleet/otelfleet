@@ -13,17 +13,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/otelfleet/otelfleet/pkg/logutil"
 	"gopkg.in/yaml.v3"
+
+	"github.com/otelfleet/otelfleet/pkg/logutil"
 )
 
 type Config struct {
 	LogConfig      *LogConfig `yaml:"log,omitempty"`
 	Services       []string   `yaml:"services"`
-	HttpListenAddr string     `yaml:"http_listen_addr"`
+	HTTPListenAddr string     `yaml:"http_listen_addr"`
 	// Public endpoint for API entrypoints. Collectors, UI and oauth flows go through this address.
 	GatewayAdvertiseAddr string            `yaml:"gateway_advertise_addr"`
-	HttpListenNetwork    string            `yaml:"http_listen_network"`
+	HTTPListenNetwork    string            `yaml:"http_listen_network"`
 	GRPCListenAddr       string            `yaml:"grpc_listen_addr"`
 	StorageConfig        *StorageConfig    `yaml:"storage,omitempty"`
 	UI                   *UIConfig         `yaml:"ui,omitempty"`
@@ -43,17 +44,17 @@ func (c *Config) Sanitize() {
 		}
 	}
 	c.LogConfig.Sanitize()
-	if c.HttpListenAddr == "" {
-		c.HttpListenAddr = "0.0.0.0:16587"
+	if c.HTTPListenAddr == "" {
+		c.HTTPListenAddr = "0.0.0.0:16587"
 	}
-	if c.HttpListenNetwork == "" {
-		c.HttpListenNetwork = "tcp4"
+	if c.HTTPListenNetwork == "" {
+		c.HTTPListenNetwork = "tcp4"
 	}
 	if c.GRPCListenAddr == "" {
 		c.GRPCListenAddr = "0.0.0.0:16586"
 	}
 	if c.GatewayAdvertiseAddr == "" {
-		c.GatewayAdvertiseAddr = defaultAdvertiseAddr(c.HttpListenAddr)
+		c.GatewayAdvertiseAddr = defaultAdvertiseAddr(c.HTTPListenAddr)
 	}
 	if len(c.Services) == 0 {
 		c.Services = []string{"all"}
@@ -141,7 +142,7 @@ func (c *Config) Validate() error {
 	if err := c.LogConfig.Validate(); err != nil {
 		return err
 	}
-	if c.HttpListenAddr == "" {
+	if c.HTTPListenAddr == "" {
 		return errors.New("http listen address must be set")
 	}
 
@@ -209,7 +210,7 @@ func (c *LogConfig) Validate() error {
 }
 
 type UIConfig struct {
-	ApiURL     string `yaml:"api_url,omitempty"`
+	APIURL     string `yaml:"api_url,omitempty"`
 	PathPrefix string `yaml:"path_prefix,omitempty"`
 }
 
@@ -220,8 +221,8 @@ func (u *UIConfig) Sanitize() {
 }
 
 func (u *UIConfig) Validate() error {
-	if u.ApiURL != "" {
-		parsed, err := url.Parse(u.ApiURL)
+	if u.APIURL != "" {
+		parsed, err := url.Parse(u.APIURL)
 		if err != nil {
 			return errors.New("ui upstream is not a valid URL")
 		}
@@ -439,12 +440,12 @@ func (v *ValidationConfig) Plugin() string {
 }
 
 type StorageConfigClient struct {
-	HttpAddr string `yaml:"http_addr"`
+	HTTPAddr string `yaml:"http_addr"`
 	// TODO : other client stuff
 }
 
 func (s *StorageConfigClient) Validate() error {
-	if s.HttpAddr == "" {
+	if s.HTTPAddr == "" {
 		return errors.New("http address must be set")
 	}
 	return nil
@@ -576,29 +577,29 @@ func (c *LSPConfig) Sanitize() {
 }
 
 type OIDCConfig struct {
-	IdPIssuer       string   `yaml:"idp_issuer"`
-	IdPClientID     string   `yaml:"idp_client_id"`
-	IdPClientSecret string   `yaml:"idp_client_secret"`
-	IdPScopes       []string `yaml:"idp_scopes,omitempty"`
+	IDPIssuer       string   `yaml:"idp_issuer"`
+	IDPClientID     string   `yaml:"idp_client_id"`
+	IDPClientSecret string   `yaml:"idp_client_secret"`
+	IDPScopes       []string `yaml:"idp_scopes,omitempty"`
 }
 
 func (c *OIDCConfig) Sanitize() {
-	if len(c.IdPScopes) == 0 {
-		c.IdPScopes = []string{"openid", "profile", "email"}
+	if len(c.IDPScopes) == 0 {
+		c.IDPScopes = []string{"openid", "profile", "email"}
 	}
 }
 
 func (c *OIDCConfig) Validate() error {
-	if c.IdPIssuer == "" {
+	if c.IDPIssuer == "" {
 		return errors.New("idp_issuer is required")
 	}
-	if c.IdPClientID == "" {
+	if c.IDPClientID == "" {
 		return errors.New("idp_client_id is required")
 	}
-	if c.IdPClientSecret == "" {
+	if c.IDPClientSecret == "" {
 		return errors.New("idp_client_secret is required")
 	}
-	if !slices.Contains(c.IdPScopes, "openid") {
+	if !slices.Contains(c.IDPScopes, "openid") {
 		return errors.New("idp_scopes must include openid")
 	}
 	return nil

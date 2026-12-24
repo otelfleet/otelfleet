@@ -9,18 +9,19 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
-	bootstrapconnect "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1/v1alpha1connect"
-	"github.com/otelfleet/otelfleet/pkg/config"
-	"github.com/otelfleet/otelfleet/pkg/server"
-	"github.com/otelfleet/otelfleet/pkg/util/contextutil"
-	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/protobuf/types/known/durationpb"
+
+	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
+	bootstrapconnect "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1/v1alpha1connect"
+	"github.com/otelfleet/otelfleet/pkg/config"
+	"github.com/otelfleet/otelfleet/pkg/server"
+	"github.com/otelfleet/otelfleet/pkg/util/contextutil"
+	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 )
 
 type T interface {
@@ -82,10 +83,10 @@ func (e *Environment) Start(t T) {
 		require.Fail(t, fmt.Sprintf("constructing otelfleet:  %s", err))
 	}
 	e.srv.Store(srv)
-	e.start(t, ctx)
+	e.start(ctx, t)
 }
 
-func (e *Environment) start(t T, runCtx context.Context) {
+func (e *Environment) start(runCtx context.Context, t T) {
 	go func() {
 		defer close(e.runDone)
 		err := e.srv.Load().Run(runCtx)

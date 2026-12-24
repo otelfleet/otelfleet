@@ -9,9 +9,7 @@ import (
 	"golang.org/x/crypto/blake2b"
 )
 
-var (
-	ErrInvalidPeerType = errors.New("invalid peer type")
-)
+var ErrInvalidPeerType = errors.New("invalid peer type")
 
 type EphemeralKeyPair struct {
 	PrivateKey *ecdh.PrivateKey

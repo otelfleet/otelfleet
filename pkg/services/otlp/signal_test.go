@@ -13,9 +13,6 @@ import (
 	"testing"
 
 	"github.com/gorilla/mux"
-	"github.com/otelfleet/otelfleet/pkg/config"
-	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
-	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace"
@@ -34,6 +31,10 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/otelfleet/otelfleet/pkg/config"
+	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
+	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 )
 
 type noopTracers struct{}

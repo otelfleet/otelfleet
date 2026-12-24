@@ -50,7 +50,7 @@ func (m *macID) UniqueIdentifier() ID {
 	}
 }
 
-func IdFromMac(
+func IDFromMac(
 	hasher hash.Hash,
 	name string,
 ) (Identity, error) {

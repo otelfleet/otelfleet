@@ -15,8 +15,8 @@ func (c Capabilities) HasAcceptsRemoteConfig() bool {
 }
 
 // Has checks if a specific capability is set.
-func (c Capabilities) Has(cap protobufs.AgentCapabilities) bool {
-	return c&Capabilities(cap) != 0
+func (c Capabilities) Has(capability protobufs.AgentCapabilities) bool {
+	return c&Capabilities(capability) != 0
 }
 
 // ToStringSlice converts capabilities bitmask to human-readable strings.

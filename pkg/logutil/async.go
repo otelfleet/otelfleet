@@ -84,7 +84,7 @@ type AsyncWriter struct {
 	writes        int
 	closeOnce     sync.Once
 	close         chan struct{}
-	done          chan error
+	done          chan struct{}
 	closed        bool
 }
 
@@ -96,7 +96,7 @@ func NewAsyncWriter(w io.Writer, bufSize, maxBuffers, maxWrites int, flushInterv
 		maxCount:      maxWrites,
 		flushInterval: flushInterval,
 		close:         make(chan struct{}),
-		done:          make(chan error),
+		done:          make(chan struct{}),
 		pool: sync.Pool{
 			New: func() interface{} {
 				return bytes.NewBuffer(make([]byte, 0, bufSize))

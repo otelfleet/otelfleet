@@ -3,10 +3,11 @@ package deployment
 import (
 	"context"
 
-	"github.com/otelfleet/otelfleet/pkg/storage/object"
-	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
+
+	"github.com/otelfleet/otelfleet/pkg/storage/object"
+	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 )
 
 // TODO : consolidate these proto helpers somewhere else in pkg/storage maybe.
@@ -16,19 +17,19 @@ func newMessage[T proto.Message]() T {
 }
 
 func typeURL[T proto.Message]() string {
-	any, err := anypb.New(newMessage[T]())
+	packed, err := anypb.New(newMessage[T]())
 	if err != nil {
 		panic(err)
 	}
-	return any.GetTypeUrl()
+	return packed.GetTypeUrl()
 }
 
 func putProto[T proto.Message](ctx context.Context, s object.TypeURLStore, key string, msg T) error {
-	any, err := anypb.New(msg)
+	packed, err := anypb.New(msg)
 	if err != nil {
 		return err
 	}
-	_, err = s.Put(ctx, any.GetTypeUrl(), key, 0, any)
+	_, err = s.Put(ctx, packed.GetTypeUrl(), key, 0, packed)
 	return err
 }
 
