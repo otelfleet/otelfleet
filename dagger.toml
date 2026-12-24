@@ -3,3 +3,21 @@ source = "dagger.io/go"
 
 [modules.eslint]
 source = "dagger.io/js/eslint"
+
+[modules.go-sdk]
+source = "dagger.io/sdk/go"
+
+[sdks.go]
+module = "go-sdk"
+
+[modules.build]
+source = ".dagger/modules/build"
+
+[sdks.go.scopes.".dagger/modules/build"]
+is-module = true
+name = "build"
+
+[modules.build.settings]
+goImage = "golang:1.27.4-alpine"
+nodeImage = "node:22-alpine"
+alpineImage = "alpine:3.21"

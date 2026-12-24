@@ -1,0 +1,207 @@
+// Package build builds otelfleet's UI, server and plugins.
+//
+// Each binary gets only the inputs it embeds: a UI change relinks only the
+// server, a weaver bump relinks only plugin_weaver. Go and npm caches live in
+// cache volumes that survive source changes, so a cache miss recompiles only
+// the packages that changed.
+package build
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"dagger.io/dagger/core"
+)
+
+const goModule = "github.com/otelfleet/otelfleet"
+
+// Build builds otelfleet artifacts from the workspace.
+type Build struct {
+	// Go toolchain image.
+	GoImage string
+	// Node.js image for the UI build.
+	NodeImage string
+	// Alpine image used to unpack the weaver release.
+	AlpineImage string
+	// Version of open-telemetry/weaver embedded in plugin_weaver.
+	WeaverVersion string
+
+	// +private
+	GoSource *core.Directory
+	// +private
+	UISource *core.Directory
+}
+
+func New(
+	ws *core.Workspace,
+	// +default="golang:1.27.4-alpine"
+	goImage string,
+	// +default="node:22-alpine"
+	nodeImage string,
+	// +default="alpine:3.21"
+	alpineImage string,
+	// +default="0.28.0"
+	weaverVersion string,
+) *Build {
+	return &Build{
+		GoImage:       goImage,
+		NodeImage:     nodeImage,
+		AlpineImage:   alpineImage,
+		WeaverVersion: weaverVersion,
+		// The root module ignores ui/; build outputs are .gitignored.
+		GoSource: ws.Directory("/", core.WorkspaceDirectoryOpts{
+			Gitignore: true,
+			Exclude:   []string{".git", ".dagger", "ui", "examples", "package", "internal/testenv", "**/*.md"},
+		}),
+		UISource: ws.Directory("/ui", core.WorkspaceDirectoryOpts{
+			Gitignore: true,
+			Exclude:   []string{"node_modules", ".storybook", "**/*.stories.tsx"},
+		}),
+	}
+}
+
+// UI returns the built UI, the contents of pkg/services/ui/dist. It runs
+// the two halves of `npm run build`, tsc -b and vite build, in parallel.
+func (m *Build) UI(ctx context.Context) (*core.Directory, error) {
+	// npm ci depends only on the lockfile, so source edits skip the install.
+	deps := m.UISource.Filter(core.DirectoryFilterOpts{Include: []string{"package.json", "package-lock.json"}})
+	src := core.NewContainer().
+		From(m.NodeImage).
+		WithMountedCache("/root/.npm", core.NewCacheVolume("otelfleet-npm")).
+		WithWorkdir("/src/ui").
+		WithDirectory(".", deps).
+		WithExec([]string{"npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"}).
+		WithDirectory(".", m.UISource)
+	typecheck := src.WithExec([]string{"npx", "tsc", "-b"})
+	dist := src.WithExec([]string{"npx", "vite", "build"}).Directory("/src/pkg/services/ui/dist")
+
+	errs := make(chan error, 2)
+	go func() { _, err := typecheck.Sync(ctx); errs <- err }()
+	go func() { _, err := dist.Sync(ctx); errs <- err }()
+	if err := errors.Join(<-errs, <-errs); err != nil {
+		return nil, err
+	}
+	return dist.WithNewFile(".gitkeep", ""), nil
+}
+
+// Weaver returns the weaver binary for goos/goarch, verified against the
+// release's sha256.
+func (m *Build) Weaver(
+	ctx context.Context,
+	// +default="linux"
+	goos string,
+	// +default="amd64"
+	goarch string,
+) (*core.File, error) {
+	target, err := weaverTarget(goos, goarch)
+	if err != nil {
+		return nil, err
+	}
+	asset := fmt.Sprintf("weaver-%s.tar.xz", target)
+	url := fmt.Sprintf("https://github.com/open-telemetry/weaver/releases/download/v%s/%s", m.WeaverVersion, asset)
+	sum, err := core.HTTP(url + ".sha256").Contents(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("fetch %s.sha256: %w", asset, err)
+	}
+	fields := strings.Fields(sum)
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("%s.sha256: empty", asset)
+	}
+	archive := core.HTTP(url, core.HTTPOpts{Checksum: "sha256:" + fields[0]})
+	return core.NewContainer().
+		From(m.AlpineImage).
+		WithExec([]string{"apk", "add", "--no-cache", "xz"}).
+		WithMountedFile("/tmp/"+asset, archive).
+		WithWorkdir("/out").
+		WithExec([]string{"sh", "-euc", `
+			xz -dc "/tmp/$1" | tar -x
+			bin=$(find . -type f -name weaver | head -n1)
+			[ -n "$bin" ] || { echo "no weaver binary in $1" >&2; exit 1; }
+			install -m 0755 "$bin" /weaver
+		`, "sh", asset}).
+		File("/weaver"), nil
+}
+
+// Binaries builds the server and plugins into bin/ and plugins/
+func (m *Build) Binaries(
+	ctx context.Context,
+	// Embedded as pkg/version.Version.
+	// +default="dev"
+	version string,
+	// Embedded as pkg/version.Commit.
+	// +optional
+	commit string,
+	// +default="linux"
+	goos string,
+	// +default="amd64"
+	goarch string,
+	// Subset of server, metrics, logs, traces, weaver. Default: all.
+	// +optional
+	targets []string,
+) (*core.Directory, error) {
+	if len(targets) == 0 {
+		targets = []string{"server", "metrics", "logs", "traces", "weaver"}
+	}
+	base := m.goBase(goos, goarch)
+	ldflags := fmt.Sprintf("-X %[1]s/pkg/version.Version=%[2]s -X %[1]s/pkg/version.Commit=%[3]s", goModule, version, commit)
+	out := core.NewDirectory()
+	for _, t := range targets {
+		src := m.GoSource
+		var pkg, dest string
+		switch t {
+		case "server":
+			pkg, dest = "./cmd/server", "bin/otelfleet"
+			ui, err := m.UI(ctx)
+			if err != nil {
+				return nil, err
+			}
+			src = src.WithDirectory("pkg/services/ui/dist", ui)
+		case "weaver":
+			weaver, err := m.Weaver(ctx, goos, goarch)
+			if err != nil {
+				return nil, err
+			}
+			pkg, dest = "./cmd/plugin/weaver", "plugins/plugin_weaver"
+			src = src.WithFile("cmd/plugin/weaver/dist/weaver", weaver, core.DirectoryWithFileOpts{Permissions: 0o755})
+		case "metrics", "logs", "traces":
+			pkg, dest = "./cmd/plugin/"+t, "plugins/plugin_"+t
+		default:
+			return nil, fmt.Errorf("unknown target %q", t)
+		}
+		bin := base.
+			WithDirectory(".", src).
+			WithExec([]string{"go", "build", "-trimpath", "-ldflags=" + ldflags, "-o", "/out/bin", pkg}).
+			File("/out/bin")
+		out = out.WithFile(dest, bin)
+	}
+	return out, nil
+}
+
+// goBase is a Go container with module dependencies downloaded. Its layers
+// depend only on go.mod and go.sum.
+func (m *Build) goBase(goos, goarch string) *core.Container {
+	mods := m.GoSource.Filter(core.DirectoryFilterOpts{Include: []string{"go.mod", "go.sum"}})
+	return core.NewContainer().
+		From(m.GoImage).
+		WithEnvVariable("CGO_ENABLED", "0").
+		WithEnvVariable("GOOS", goos).
+		WithEnvVariable("GOARCH", goarch).
+		WithEnvVariable("GOTOOLCHAIN", "local").
+		WithMountedCache("/go/pkg/mod", core.NewCacheVolume("otelfleet-gomod")).
+		WithEnvVariable("GOCACHE", "/root/.cache/go-build").
+		WithMountedCache("/root/.cache/go-build", core.NewCacheVolume("otelfleet-gobuild")).
+		WithWorkdir("/src").
+		WithDirectory(".", mods).
+		WithExec([]string{"go", "mod", "download"})
+}
+
+func weaverTarget(goos, goarch string) (string, error) {
+	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[goarch]
+	osName := map[string]string{"linux": "unknown-linux-musl", "darwin": "apple-darwin"}[goos]
+	if arch == "" || osName == "" {
+		return "", fmt.Errorf("weaver: unsupported platform %s/%s", goos, goarch)
+	}
+	return arch + "-" + osName, nil
+}

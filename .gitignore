@@ -37,8 +37,6 @@ go.work.sum
 bin/
 /plugins/
 /cmd/plugin/weaver/dist/weaver
-/cmd/plugin/weaver/dist/.version
-/cmd/plugin/weaver/dist/.download/
 *.log
 
 otelfleet.kv
