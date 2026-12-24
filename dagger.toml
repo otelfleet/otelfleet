@@ -21,3 +21,8 @@ name = "build"
 goImage = "golang:1.27.4-alpine"
 nodeImage = "node:22-alpine"
 alpineImage = "alpine:3.21"
+
+[modules.golangci-lint]
+source = "dagger.io/go/golangci-lint"
+[modules.golangci-lint.settings]
+version = "2.16.0"
