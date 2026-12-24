@@ -47,7 +47,8 @@ func runWithPlugins(m *testing.M) int {
 	defer os.RemoveAll(dir)
 	for _, kind := range []Kind{KindMetrics, KindLogs, KindTraces} {
 		path := filepath.Join(dir, "plugin_"+string(kind))
-		build := exec.Command("go", "build", "-o", path, "github.com/otelfleet/otelfleet/cmd/plugin/"+string(kind))
+		build := exec.Command("go", "build", "-o", path, ".")
+		build.Dir = filepath.Join("..", "..", "cmd", "plugin", string(kind))
 		build.Stdout, build.Stderr = os.Stdout, os.Stderr
 		if err := build.Run(); err != nil {
 			fmt.Fprintf(os.Stderr, "build %s plugin: %s\n", kind, err)

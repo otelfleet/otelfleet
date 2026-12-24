@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"strings"
 
 	"dagger.io/dagger/core"
@@ -144,15 +145,16 @@ func (m *Build) Binaries(
 	if len(targets) == 0 {
 		targets = []string{"server", "metrics", "logs", "traces", "weaver"}
 	}
-	base := m.goBase(goos, goarch)
 	ldflags := fmt.Sprintf("-X %[1]s/pkg/version.Version=%[2]s -X %[1]s/pkg/version.Commit=%[3]s", goModule, version, commit)
 	out := core.NewDirectory()
 	for _, t := range targets {
 		src := m.GoSource
-		var pkg, dest string
+		pkg := "."
+		var dir, dest string
 		switch t {
 		case "server":
-			pkg, dest = "./cmd/server", "bin/otelfleet"
+			dir, dest = ".", "bin/otelfleet"
+			pkg = "./cmd/server"
 			ui, err := m.UI(ctx)
 			if err != nil {
 				return nil, err
@@ -163,15 +165,15 @@ func (m *Build) Binaries(
 			if err != nil {
 				return nil, err
 			}
-			pkg, dest = "./cmd/plugin/weaver", "plugins/plugin_weaver"
+			dir, dest = "cmd/plugin/weaver", "plugins/plugin_weaver"
 			src = src.WithFile("cmd/plugin/weaver/dist/weaver", weaver, core.DirectoryWithFileOpts{Permissions: 0o755})
 		case "metrics", "logs", "traces":
-			pkg, dest = "./cmd/plugin/"+t, "plugins/plugin_"+t
+			dir, dest = "cmd/plugin/"+t, "plugins/plugin_"+t
 		default:
 			return nil, fmt.Errorf("unknown target %q", t)
 		}
-		bin := base.
-			WithDirectory(".", src).
+		bin := m.goBase(goos, goarch, dir).
+			WithDirectory("/src", src).
 			WithExec([]string{"go", "build", "-trimpath", "-ldflags=" + ldflags, "-o", "/out/bin", pkg}).
 			File("/out/bin")
 		out = out.WithFile(dest, bin)
@@ -179,10 +181,12 @@ func (m *Build) Binaries(
 	return out, nil
 }
 
-// goBase is a Go container with module dependencies downloaded. Its layers
-// depend only on go.mod and go.sum.
-func (m *Build) goBase(goos, goarch string) *core.Container {
-	mods := m.GoSource.Filter(core.DirectoryFilterOpts{Include: []string{"go.mod", "go.sum"}})
+// goBase is a Go container in the module at dir with its dependencies
+// downloaded. Its layers depend only on that go.mod and the root one.
+func (m *Build) goBase(goos, goarch, dir string) *core.Container {
+	mods := m.GoSource.Filter(core.DirectoryFilterOpts{Include: []string{
+		"go.mod", "go.sum", path.Join(dir, "go.mod"), path.Join(dir, "go.sum"),
+	}})
 	return core.NewContainer().
 		From(m.GoImage).
 		WithEnvVariable("CGO_ENABLED", "0").
@@ -192,8 +196,8 @@ func (m *Build) goBase(goos, goarch string) *core.Container {
 		WithMountedCache("/go/pkg/mod", core.NewCacheVolume("otelfleet-gomod")).
 		WithEnvVariable("GOCACHE", "/root/.cache/go-build").
 		WithMountedCache("/root/.cache/go-build", core.NewCacheVolume("otelfleet-gobuild")).
-		WithWorkdir("/src").
-		WithDirectory(".", mods).
+		WithDirectory("/src", mods).
+		WithWorkdir(path.Join("/src", dir)).
 		WithExec([]string{"go", "mod", "download"})
 }
 

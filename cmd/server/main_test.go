@@ -9,10 +9,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestLinksNoVictoriaMetrics(t *testing.T) {
+func TestBuildOmitsVictoriaBackends(t *testing.T) {
 	out, err := exec.Command("go", "list", "-deps", ".").Output()
 	require.NoError(t, err)
-	for _, pkg := range strings.Fields(string(out)) {
+	for pkg := range strings.FieldsSeq(string(out)) {
 		assert.False(t, strings.HasPrefix(pkg, "github.com/VictoriaMetrics/"), pkg)
+		assert.False(t, strings.HasPrefix(pkg, "github.com/VictoriaLogs/"), pkg)
+		assert.False(t, strings.HasPrefix(pkg, "github.com/VictoriaTraces/"), pkg)
+	}
+
+	out, err = exec.Command("go", "list", "-m", "-f", "{{.Path}}", "all").Output()
+	require.NoError(t, err)
+	for mod := range strings.FieldsSeq(string(out)) {
+		assert.False(t, strings.HasPrefix(mod, "github.com/VictoriaMetrics/"), mod)
 	}
 }

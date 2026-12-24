@@ -10,6 +10,9 @@ GO_TESTFLAGS := -race
 
 UI_DIST := pkg/services/ui/dist
 PLUGINS_DIR := ./plugins
+# Each plugin is its own Go module, which ./... from the root skips.
+PLUGIN_MODULES := cmd/plugin/metrics cmd/plugin/logs cmd/plugin/traces cmd/plugin/weaver
+GOTESTSUM = $(GO) tool -modfile=$(CURDIR)/go.mod gotestsum --rerun-fails --packages="./..." --
 WEAVER_DIST := cmd/plugin/weaver/dist
 
 # Builds run in the Dagger module at .dagger/modules/build.
@@ -59,15 +62,20 @@ testenv-rebuild: build
 
 test: ## Runs the go tests.
 	@echo "==> $@"
-	$(GO) tool gotestsum --rerun-fails --packages="./..." -- $(GO_TESTFLAGS) -tags "$(BUILDTAGS)"
+	@set -e; for m in . $(PLUGIN_MODULES); do \
+		echo "==> $@ $$m"; \
+		(cd $$m && $(GOTESTSUM) $(GO_TESTFLAGS) -tags "$(BUILDTAGS)"); \
+	done
 
 cover: ## Runs go test with coverage
 	@echo "==> $@"
 	@# coverage goes to a directory rather than -coverprofile so that tests
 	@# rerun by --rerun-fails add to it instead of overwriting it
 	@rm -rf .coverdata && mkdir -p .coverdata
-	$(GO) tool gotestsum --rerun-fails --packages="./..." -- \
-		$(GO_TESTFLAGS) -tags "$(BUILDTAGS)" -cover -args -test.gocoverdir=$(CURDIR)/.coverdata
+	@set -e; for m in . $(PLUGIN_MODULES); do \
+		echo "==> $@ $$m"; \
+		(cd $$m && $(GOTESTSUM) $(GO_TESTFLAGS) -tags "$(BUILDTAGS)" -cover -args -test.gocoverdir=$(CURDIR)/.coverdata); \
+	done
 	$(GO) tool covdata textfmt -i=.coverdata -o coverage.txt
 	@sed -i.bak '/\.pb\.go\:/d' coverage.txt
 	@sed -i.bak '/\.connect\.go\:/d' coverage.txt
