@@ -2,7 +2,7 @@ import { serviceClient } from '../api';
 import { CollectorService } from '../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import { TokenService } from '../gen/api/pkg/api/bootstrap/v1alpha1/bootstrap_pb';
 import { ResourceService } from '../gen/api/pkg/api/resources/v1alpha1/resources_pb';
-import { AGENT_TABS, AGENT_TAB_LABELS } from '../components/agents/agentDetail';
+import { AGENT_TABS, AGENT_TAB_LABELS } from '../components/agents/agentTabs';
 import { ENTITY_TYPES, getEntityType } from '../resources/entityTypes';
 import type { PaletteSource } from './types';
 

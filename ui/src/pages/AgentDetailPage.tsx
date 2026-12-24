@@ -9,7 +9,8 @@ import type {
 } from '../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import { Loader, Center, Alert } from '@mantine/core';
 import { AlertCircle } from 'react-feather';
-import { AgentDetailView, isAgentTab, type AgentTab } from '../components/agents/agentDetail';
+import { AgentDetailView } from '../components/agents/agentDetail';
+import { isAgentTab, type AgentTab } from '../components/agents/agentTabs';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 
 interface AgentDetailPageProps {
