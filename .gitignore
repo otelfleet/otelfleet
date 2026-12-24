@@ -31,6 +31,9 @@ go.work.sum
 # Editor/IDE
 .idea/
 .vscode/
+/.vscode
+/.claude
+/.codex
 
 # Bin
 
@@ -52,3 +55,4 @@ otelfleet.weaver
 /pkg/services/ui/dist/*
 !/pkg/services/ui/dist/.gitkeep
 dev/
+/dev
