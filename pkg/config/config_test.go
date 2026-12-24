@@ -6,10 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
+
+	"github.com/otelfleet/otelfleet/pkg/config"
 )
 
 func writePlugin(t *testing.T, path string, mode os.FileMode) {
@@ -63,7 +64,7 @@ func TestStorageConfigValidateEmbedded(t *testing.T) {
 			},
 			{
 				name:    "missing file storage",
-				cfg:     config.StorageConfig{Client: &config.StorageConfigClient{HttpAddr: "x:1"}, Embedded: embedded("./data", 24*time.Hour)},
+				cfg:     config.StorageConfig{Client: &config.StorageConfigClient{HTTPAddr: "x:1"}, Embedded: embedded("./data", 24*time.Hour)},
 				wantErr: true,
 			},
 			{
@@ -186,13 +187,13 @@ func TestSanitizeGatewayDefaults(t *testing.T) {
 		},
 		{
 			name:          "unspecified ipv6 listener",
-			cfg:           config.Config{HttpListenAddr: "[::]:8080"},
+			cfg:           config.Config{HTTPListenAddr: "[::]:8080"},
 			wantAdvertise: "localhost:8080",
 			wantURL:       "http://localhost:8080",
 		},
 		{
 			name:          "specific listener",
-			cfg:           config.Config{HttpListenAddr: "10.0.0.1:8080"},
+			cfg:           config.Config{HTTPListenAddr: "10.0.0.1:8080"},
 			wantAdvertise: "10.0.0.1:8080",
 			wantURL:       "http://10.0.0.1:8080",
 		},
@@ -210,21 +211,21 @@ func TestAuthConfig(t *testing.T) {
 	t.Run("sanitize defaults scopes", func(t *testing.T) {
 		cfg := &config.OIDCConfig{}
 		cfg.Sanitize()
-		assert.Equal(t, []string{"openid", "profile", "email"}, cfg.IdPScopes)
+		assert.Equal(t, []string{"openid", "profile", "email"}, cfg.IDPScopes)
 	})
 
 	t.Run("sanitize keeps explicit scopes", func(t *testing.T) {
-		cfg := &config.OIDCConfig{IdPScopes: []string{"openid", "groups"}}
+		cfg := &config.OIDCConfig{IDPScopes: []string{"openid", "groups"}}
 		cfg.Sanitize()
-		assert.Equal(t, []string{"openid", "groups"}, cfg.IdPScopes)
+		assert.Equal(t, []string{"openid", "groups"}, cfg.IDPScopes)
 	})
 
 	valid := func() config.OIDCConfig {
 		return config.OIDCConfig{
-			IdPIssuer:       "https://idp.example.com",
-			IdPClientID:     "foo",
-			IdPClientSecret: "bar",
-			IdPScopes:       []string{"openid"},
+			IDPIssuer:       "https://idp.example.com",
+			IDPClientID:     "foo",
+			IDPClientSecret: "bar",
+			IDPScopes:       []string{"openid"},
 		}
 	}
 	for _, tc := range []struct {
@@ -238,22 +239,22 @@ func TestAuthConfig(t *testing.T) {
 		},
 		{
 			name:    "missing issuer",
-			mutate:  func(c *config.OIDCConfig) { c.IdPIssuer = "" },
+			mutate:  func(c *config.OIDCConfig) { c.IDPIssuer = "" },
 			wantErr: "idp_issuer",
 		},
 		{
 			name:    "missing client id",
-			mutate:  func(c *config.OIDCConfig) { c.IdPClientID = "" },
+			mutate:  func(c *config.OIDCConfig) { c.IDPClientID = "" },
 			wantErr: "idp_client_id",
 		},
 		{
 			name:    "missing client secret",
-			mutate:  func(c *config.OIDCConfig) { c.IdPClientSecret = "" },
+			mutate:  func(c *config.OIDCConfig) { c.IDPClientSecret = "" },
 			wantErr: "idp_client_secret",
 		},
 		{
 			name:    "missing openid scope",
-			mutate:  func(c *config.OIDCConfig) { c.IdPScopes = []string{"profile"} },
+			mutate:  func(c *config.OIDCConfig) { c.IDPScopes = []string{"profile"} },
 			wantErr: "openid",
 		},
 	} {

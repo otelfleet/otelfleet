@@ -9,6 +9,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/grafana/dskit/services"
+
 	"github.com/otelfleet/otelcol-lsp/pkg/lsp"
 	"github.com/otelfleet/otelcol-lsp/pkg/lsp/types"
 	"github.com/otelfleet/otelcol-lsp/pkg/lspws"
@@ -27,8 +28,10 @@ type Server struct {
 	lspHandler atomic.Pointer[http.HandlerFunc]
 }
 
-var _ services.Service = (*Server)(nil)
-var _ otelfleet_svc.HTTPService = (*Server)(nil)
+var (
+	_ services.Service          = (*Server)(nil)
+	_ otelfleet_svc.HTTPService = (*Server)(nil)
+)
 
 func NewLSPServer(
 	l *slog.Logger,
@@ -90,7 +93,7 @@ func (s *Server) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
 		handler := s.lspHandler.Load()
 		if handler == nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
-			w.Write([]byte("lsp not initialized"))
+			_, _ = w.Write([]byte("lsp not initialized"))
 			return
 		}
 		(*handler).ServeHTTP(w, r)

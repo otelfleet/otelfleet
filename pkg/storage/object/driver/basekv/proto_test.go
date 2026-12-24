@@ -8,11 +8,6 @@ import (
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
 	"github.com/google/go-cmp/cmp"
-	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
-	keyvaluev1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
-	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
-	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
-	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -21,6 +16,12 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
+
+	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
+	keyvaluev1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
+	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
+	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
+	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 )
 
 // newSchema wires a StorageSchemaProto on top of a real (in-memory) KV, so the
@@ -36,23 +37,23 @@ func newSchema(t *testing.T) *basekv.StorageProtoObject {
 
 func mustAny(t *testing.T, msg proto.Message) (string, *anypb.Any) {
 	t.Helper()
-	any, err := anypb.New(msg)
+	packed, err := anypb.New(msg)
 	require.NoError(t, err)
-	return any.GetTypeUrl(), any
+	return packed.GetTypeUrl(), packed
 }
 
 func mustAnyNoType(t *testing.T, msg proto.Message) *anypb.Any {
 	t.Helper()
-	any, err := anypb.New(msg)
+	packed, err := anypb.New(msg)
 	require.NoError(t, err)
-	return any
+	return packed
 }
 
 func anyDiff(want, got *anypb.Any) string {
 	return cmp.Diff(want, got, protocmp.Transform())
 }
 
-func putAny(t *testing.T, ctx context.Context, s *basekv.StorageProtoObject, typeURL, key string, obj *anypb.Any) {
+func putAny(ctx context.Context, t *testing.T, s *basekv.StorageProtoObject, typeURL, key string, obj *anypb.Any) {
 	t.Helper()
 	_, err := s.Put(ctx, typeURL, key, 0, obj)
 	require.NoError(t, err)
@@ -103,7 +104,7 @@ func TestStorageSchemaProto_PutGet(t *testing.T) {
 			s := newSchema(t)
 			typeURL, want := mustAny(t, c.msg)
 
-			putAny(t, ctx, s, typeURL, c.key, want)
+			putAny(ctx, t, s, typeURL, c.key, want)
 
 			got, err := s.Get(ctx, typeURL, c.key)
 			require.NoError(t, err)
@@ -127,16 +128,16 @@ func TestStorageSchemaProto_Get_NotFound(t *testing.T) {
 		{
 			name: "wrong key",
 			setup: func(t *testing.T, ctx context.Context, s *basekv.StorageProtoObject, typeURL string) {
-				_, any := mustAny(t, wrapperspb.String("present"))
-				putAny(t, ctx, s, typeURL, "present", any)
+				_, packed := mustAny(t, wrapperspb.String("present"))
+				putAny(ctx, t, s, typeURL, "present", packed)
 			},
 			key: "absent",
 		},
 		{
 			name: "after delete",
 			setup: func(t *testing.T, ctx context.Context, s *basekv.StorageProtoObject, typeURL string) {
-				_, any := mustAny(t, wrapperspb.String("v"))
-				putAny(t, ctx, s, typeURL, "gone", any)
+				_, packed := mustAny(t, wrapperspb.String("v"))
+				putAny(ctx, t, s, typeURL, "gone", packed)
 				require.NoError(t, s.Delete(ctx, typeURL, "gone"))
 			},
 			key: "gone",
@@ -190,8 +191,8 @@ func TestStorageSchemaProto_Delete(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := context.Background()
 			s := newSchema(t)
-			typeURL, any := mustAny(t, wrapperspb.String("payload"))
-			putAny(t, ctx, s, typeURL, c.key, any)
+			typeURL, packed := mustAny(t, wrapperspb.String("payload"))
+			putAny(ctx, t, s, typeURL, c.key, packed)
 
 			require.NoError(t, s.Delete(ctx, typeURL, c.deleteKey))
 
@@ -201,7 +202,7 @@ func TestStorageSchemaProto_Delete(t *testing.T) {
 				assert.True(t, grpcutil.IsErrorNotFound(err), "expected NotFound, got %v", err)
 			} else {
 				require.NoError(t, err)
-				assert.Empty(t, anyDiff(any, got.GetObj()))
+				assert.Empty(t, anyDiff(packed, got.GetObj()))
 			}
 		})
 	}
@@ -250,7 +251,7 @@ func TestStorageSchemaProto_ListKeys(t *testing.T) {
 	ctx := context.Background()
 	s := newSchema(t)
 	for _, e := range entries {
-		putAny(t, ctx, s, e.typeURL, e.key, anyForType(t, e.typeURL))
+		putAny(ctx, t, s, e.typeURL, e.key, anyForType(t, e.typeURL))
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -274,9 +275,9 @@ func TestStorageSchemaProto_List(t *testing.T) {
 
 	ctx := context.Background()
 	s := newSchema(t)
-	putAny(t, ctx, s, typeStr, "k1", av1)
-	putAny(t, ctx, s, typeStr, "k2", av2)
-	putAny(t, ctx, s, typeDur, "k3", adur)
+	putAny(ctx, t, s, typeStr, "k1", av1)
+	putAny(ctx, t, s, typeStr, "k2", av2)
+	putAny(ctx, t, s, typeDur, "k3", adur)
 
 	cases := []tc{
 		{

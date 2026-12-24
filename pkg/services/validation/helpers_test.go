@@ -10,15 +10,16 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/grafana/dskit/services"
-	"github.com/otelfleet/otelfleet/pkg/api/validation/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/config"
-	"github.com/otelfleet/otelfleet/pkg/weaver"
 	"github.com/stretchr/testify/require"
 	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	metricspb "go.opentelemetry.io/proto/otlp/metrics/v1"
 	resourcepb "go.opentelemetry.io/proto/otlp/resource/v1"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/otelfleet/otelfleet/pkg/api/validation/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/config"
+	"github.com/otelfleet/otelfleet/pkg/weaver"
 )
 
 const (

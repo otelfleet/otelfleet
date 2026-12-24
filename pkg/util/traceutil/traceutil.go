@@ -5,12 +5,13 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 	"go.opentelemetry.io/contrib/exporters/autoexport"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 )
 
 // Providers owns one TracerProvider per logical service. Resources are

@@ -7,8 +7,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/otelfleet/otelfleet/pkg/bootstrap"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/otelfleet/otelfleet/pkg/bootstrap"
 )
 
 func TestSigningTokens(t *testing.T) {

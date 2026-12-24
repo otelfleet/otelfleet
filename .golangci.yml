@@ -89,7 +89,7 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/pomerium)
+        - prefix(github.com/otelfleet)
       custom-order: true
   exclusions:
     generated: lax

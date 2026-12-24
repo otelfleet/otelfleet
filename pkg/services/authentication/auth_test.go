@@ -17,6 +17,13 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/gorilla/mux"
 	"github.com/grafana/dskit/services"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/session"
@@ -26,12 +33,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
 	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/otel/trace"
-	"go.opentelemetry.io/otel/trace/noop"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 type noopTracers struct{}
@@ -40,7 +41,7 @@ func (noopTracers) Provider(serviceutil.Module) trace.TracerProvider {
 	return noop.NewTracerProvider()
 }
 
-type fakeIdP struct {
+type fakeIDP struct {
 	*httptest.Server
 	key *rsa.PrivateKey
 	ttl time.Duration
@@ -48,18 +49,18 @@ type fakeIdP struct {
 	endSessionPath string
 }
 
-func newFakeIdP(t *testing.T) *fakeIdP {
+func newFakeIDP(t *testing.T) *fakeIDP {
 	t.Helper()
-	return newFakeIdPWithEndSession(t, "")
+	return newFakeIDPWithEndSession(t, "")
 }
 
-func newFakeIdPWithEndSession(t *testing.T, endSessionPath string) *fakeIdP {
+func newFakeIDPWithEndSession(t *testing.T, endSessionPath string) *fakeIDP {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	idp := &fakeIdP{key: key, ttl: time.Hour, endSessionPath: endSessionPath}
+	idp := &fakeIDP{key: key, ttl: time.Hour, endSessionPath: endSessionPath}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		doc := map[string]any{
 			"issuer":                                idp.URL,
 			"authorization_endpoint":                idp.URL + "/authorize",
@@ -72,12 +73,12 @@ func newFakeIdPWithEndSession(t *testing.T, endSessionPath string) *fakeIdP {
 		}
 		_ = json.NewEncoder(w).Encode(doc)
 	})
-	mux.HandleFunc("/jwks", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/jwks", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
 			{Key: &key.PublicKey, KeyID: "foo", Algorithm: "RS256", Use: "sig"},
 		}})
 	})
-	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"access_token": "access",
@@ -90,7 +91,7 @@ func newFakeIdPWithEndSession(t *testing.T, endSessionPath string) *fakeIdP {
 	return idp
 }
 
-func (i *fakeIdP) idToken(t *testing.T) string {
+func (i *fakeIDP) idToken(t *testing.T) string {
 	t.Helper()
 	signer, err := jose.NewSigner(
 		jose.SigningKey{Algorithm: jose.RS256, Key: i.key},
@@ -149,17 +150,17 @@ func newRouter(t *testing.T, svc *AuthService) *mux.Router {
 	return router
 }
 
-func newAuthConfig(idp *fakeIdP) *config.OIDCConfig {
+func newAuthConfig(idp *fakeIDP) *config.OIDCConfig {
 	cfg := &config.OIDCConfig{
-		IdPIssuer:       idp.URL,
-		IdPClientID:     "client",
-		IdPClientSecret: "secret",
+		IDPIssuer:       idp.URL,
+		IDPClientID:     "client",
+		IDPClientSecret: "secret",
 	}
 	cfg.Sanitize()
 	return cfg
 }
 
-func newEnabledService(t *testing.T, idp *fakeIdP) *AuthService {
+func newEnabledService(t *testing.T, idp *fakeIDP) *AuthService {
 	t.Helper()
 	svc := NewAuthService(gatewayURL, newAuthConfig(idp), newSessionStore(t), newTokenStore(t))
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
@@ -210,7 +211,7 @@ func signIn(t *testing.T, router http.Handler, returnTo string) *http.Cookie {
 }
 
 func TestAuthServiceLogin(t *testing.T) {
-	idp := newFakeIdP(t)
+	idp := newFakeIDP(t)
 
 	t.Run("callback sets the session cookie and redirects to return_to", func(t *testing.T) {
 		router := newRouter(t, newEnabledService(t, idp))
@@ -236,7 +237,7 @@ func TestAuthServiceLogin(t *testing.T) {
 	})
 
 	t.Run("expired identity is rejected", func(t *testing.T) {
-		expired := newFakeIdP(t)
+		expired := newFakeIDP(t)
 		expired.ttl = 0
 		router := newRouter(t, newEnabledService(t, expired))
 		query, cookies := login(t, router, "/")
@@ -258,7 +259,7 @@ func TestAuthServiceLogin(t *testing.T) {
 }
 
 func TestAuthServiceSession(t *testing.T) {
-	idp := newFakeIdP(t)
+	idp := newFakeIDP(t)
 
 	t.Run("authenticate, me, origin and logout", func(t *testing.T) {
 		svc := newEnabledService(t, idp)
@@ -304,7 +305,7 @@ func TestAuthServiceSession(t *testing.T) {
 	})
 
 	t.Run("logout redirects through the idp end session endpoint", func(t *testing.T) {
-		idp := newFakeIdPWithEndSession(t, "/logout")
+		idp := newFakeIDPWithEndSession(t, "/logout")
 		svc := newEnabledService(t, idp)
 		router := newRouter(t, svc)
 		sessionCookie := signIn(t, router, "/")
@@ -331,7 +332,7 @@ func TestAuthServiceSession(t *testing.T) {
 	})
 
 	t.Run("logout without an end session endpoint redirects to signed-out", func(t *testing.T) {
-		svc := newEnabledService(t, newFakeIdP(t))
+		svc := newEnabledService(t, newFakeIDP(t))
 		router := newRouter(t, svc)
 		sessionCookie := signIn(t, router, "/")
 
@@ -342,7 +343,7 @@ func TestAuthServiceSession(t *testing.T) {
 	})
 
 	t.Run("logout with an unparseable end session endpoint redirects to signed-out", func(t *testing.T) {
-		svc := newEnabledService(t, newFakeIdPWithEndSession(t, "/%zz"))
+		svc := newEnabledService(t, newFakeIDPWithEndSession(t, "/%zz"))
 		router := newRouter(t, svc)
 		sessionCookie := signIn(t, router, "/")
 
@@ -382,7 +383,7 @@ func TestAuthServiceStart(t *testing.T) {
 	t.Run("discovery failure fails start", func(t *testing.T) {
 		noDiscovery := httptest.NewServer(http.NotFoundHandler())
 		t.Cleanup(noDiscovery.Close)
-		cfg := newAuthConfig(&fakeIdP{Server: noDiscovery})
+		cfg := newAuthConfig(&fakeIDP{Server: noDiscovery})
 		svc := NewAuthService(gatewayURL, cfg, newSessionStore(t), newTokenStore(t))
 
 		assert.Error(t, services.StartAndAwaitRunning(t.Context(), svc))
@@ -390,7 +391,7 @@ func TestAuthServiceStart(t *testing.T) {
 	})
 
 	t.Run("configured service that has not started fails closed", func(t *testing.T) {
-		svc := NewAuthService(gatewayURL, newAuthConfig(newFakeIdP(t)), newSessionStore(t), newTokenStore(t))
+		svc := NewAuthService(gatewayURL, newAuthConfig(newFakeIDP(t)), newSessionStore(t), newTokenStore(t))
 		router := newRouter(t, svc)
 
 		err := svc.Authenticate(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil))

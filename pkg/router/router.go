@@ -18,7 +18,7 @@ type CollectorLabels struct {
 }
 
 // AsLabels returns a flat map of all the attributes of an OpAmp instance.
-// The precendence is Identifying > NonIdentifying > Otelfleet
+// The precedence is Identifying > NonIdentifying > Otelfleet
 func (c CollectorLabels) AsLabels() map[string]string {
 	ret := map[string]string{}
 	maps.Copy(ret, c.Otelfleet)

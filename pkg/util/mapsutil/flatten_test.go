@@ -3,8 +3,9 @@ package mapsutil_test
 import (
 	"testing"
 
-	"github.com/otelfleet/otelfleet/pkg/util/mapsutil"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/otelfleet/otelfleet/pkg/util/mapsutil"
 )
 
 func TestFlatten(t *testing.T) {

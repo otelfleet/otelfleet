@@ -6,8 +6,9 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/otelfleet/otelfleet/pkg/logutil"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/otelfleet/otelfleet/pkg/logutil"
 )
 
 func TestFromContext(t *testing.T) {

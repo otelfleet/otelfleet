@@ -5,9 +5,10 @@ import (
 
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
-	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
 )
 
 func TestChangelogIsNotVisible(t *testing.T) {

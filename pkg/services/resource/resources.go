@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+
 	"github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1/v1alpha1connect"
 )
@@ -51,6 +52,7 @@ func (s *Server) GetEntity(ctx context.Context, req *connect.Request[v1alpha1.Ge
 		Revision: resp.GetRevision(),
 	}), nil
 }
+
 func (s *Server) PutEntity(ctx context.Context, req *connect.Request[v1alpha1.PutEntityRequest]) (*connect.Response[v1alpha1.PutEntityResponse], error) {
 	if err := validateResourceKey(req.Msg.GetEntity().GetKey()); err != nil {
 		return nil, err
@@ -82,6 +84,7 @@ func (s *Server) DeleteEntity(ctx context.Context, req *connect.Request[v1alpha1
 	}
 	return connect.NewResponse(&v1alpha1.DeleteEntityResponse{}), nil
 }
+
 func (s *Server) ListEntity(ctx context.Context, req *connect.Request[v1alpha1.ListEntityRequest]) (*connect.Response[v1alpha1.ListEntityResponse], error) {
 	if err := s.validateTypeURL(req.Msg.GetTypeUrl()); err != nil {
 		return nil, err
@@ -108,12 +111,14 @@ func (s *Server) ListEntity(ctx context.Context, req *connect.Request[v1alpha1.L
 		Entities: entities,
 	}), nil
 }
-func (s *Server) WatchEntity(_ context.Context, req *connect.Request[v1alpha1.WatchEntityRequest], srv *connect.ServerStream[v1alpha1.WatchEntityResponse]) error {
+
+func (s *Server) WatchEntity(_ context.Context, req *connect.Request[v1alpha1.WatchEntityRequest], _ *connect.ServerStream[v1alpha1.WatchEntityResponse]) error {
 	if err := s.validateTypeURL(req.Msg.GetTypeUrl()); err != nil {
 		return err
 	}
 	return connect.NewError(connect.CodeUnimplemented, fmt.Errorf("unimplemented"))
 }
+
 func (s *Server) HistoryEntity(ctx context.Context, req *connect.Request[v1alpha1.HistoryEntityRequest]) (*connect.Response[v1alpha1.HistoryEntityResponse], error) {
 	if err := validateResourceKey(req.Msg.GetKey()); err != nil {
 		return nil, err

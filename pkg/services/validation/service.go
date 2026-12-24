@@ -14,12 +14,13 @@ import (
 
 	"github.com/grafana/dskit/backoff"
 	"github.com/grafana/dskit/services"
+	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
+	metricspb "go.opentelemetry.io/proto/otlp/metrics/v1"
+
 	"github.com/otelfleet/otelfleet/pkg/config"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/services/otlp"
 	"github.com/otelfleet/otelfleet/pkg/weaver"
-	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
-	metricspb "go.opentelemetry.io/proto/otlp/metrics/v1"
 )
 
 const (

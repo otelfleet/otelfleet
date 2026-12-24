@@ -4,7 +4,7 @@ import (
 	"context"
 )
 
-type KVEntry struct {
+type Entry struct {
 	Key   string
 	Value []byte
 }
@@ -25,7 +25,7 @@ type BaseKV interface {
 	GetLatest(ctx context.Context, prefix string) ([]byte, error)
 	// ListEntries returns key/value pairs under prefix, used to collapse
 	// per-revision entries down to the latest per key.
-	ListEntries(ctx context.Context, prefix string) ([]KVEntry, error)
+	ListEntries(ctx context.Context, prefix string) ([]Entry, error)
 
 	Watch(ctx context.Context, prefix string) (<-chan WatchEvent, error)
 }
@@ -35,6 +35,6 @@ type WatchEvent struct {
 	Deleted bool
 }
 
-type KVBroker interface {
+type Broker interface {
 	KeyValue(prefix string) BaseKV
 }

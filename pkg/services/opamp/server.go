@@ -13,6 +13,12 @@ import (
 	"github.com/grafana/dskit/services"
 	"github.com/open-telemetry/opamp-go/server"
 	"github.com/open-telemetry/opamp-go/server/types"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	otelcodes "go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	resourcesv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
@@ -21,11 +27,6 @@ import (
 	opampsync "github.com/otelfleet/otelfleet/pkg/services/opamp/sync"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util"
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
-	otelcodes "go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 const gracefulStartupTime = 30 * time.Second
@@ -51,12 +52,8 @@ type Server struct {
 	// Keep remoteStatusStore for direct access during config sync checks
 
 	// Connection tracking for active connections (protocol concern)
-	mu       sync.RWMutex
-	addrToId map[string]string
+	addrToID map[string]string
 	idToConn map[string]types.Connection // agentID -> connection
-
-	// all active connection handlers
-	handlers []*handler.CollectorHandler
 
 	// Config store for OpAMP-specific config logic
 	collectorConfigs object.KeyValue[*resourcesv1alpha1.CollectorConfig]
@@ -90,7 +87,7 @@ func NewServer(
 		opampConfig:      opampConfig,
 		deployMgr:        deployMgr,
 		opampSrv:         opampSvr,
-		addrToId:         map[string]string{},
+		addrToID:         map[string]string{},
 		idToConn:         map[string]types.Connection{},
 		otlpServerAddr:   otlpServerAddr,
 		otlpConfig:       otlpConfig,
@@ -151,7 +148,7 @@ func (s *Server) Addr() net.Addr {
 	return s.opampSrv.Addr()
 }
 
-func (s *Server) stop(failureCase error) error {
+func (s *Server) stop(_ error) error {
 	ctxca, ca := context.WithTimeout(context.TODO(), time.Second)
 	defer ca()
 	s.configFilterSync.Stopping()

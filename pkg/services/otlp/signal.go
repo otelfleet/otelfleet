@@ -8,11 +8,12 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/otelfleet/otelfleet/pkg/logutil"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/otelfleet/otelfleet/pkg/logutil"
 )
 
 // signal is the gRPC and HTTP ingest path shared by every OTLP signal with a sink.

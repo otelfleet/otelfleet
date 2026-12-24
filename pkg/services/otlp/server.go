@@ -6,11 +6,12 @@ import (
 	"path"
 
 	"github.com/grafana/dskit/services"
-	"github.com/otelfleet/otelfleet/pkg/config"
-	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 	coltracespb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+
+	"github.com/otelfleet/otelfleet/pkg/config"
+	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 )
 
 const (

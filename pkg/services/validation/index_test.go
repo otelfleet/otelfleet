@@ -4,9 +4,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/otelfleet/otelfleet/pkg/weaver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/otelfleet/otelfleet/pkg/weaver"
 )
 
 var (

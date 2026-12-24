@@ -14,10 +14,11 @@ import (
 
 	"github.com/hashicorp/go-hclog"
 	goplugin "github.com/hashicorp/go-plugin"
-	pluginv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/plugin/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/plugin"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	pluginv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/plugin/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/plugin"
 )
 
 // Plugin may be started once per process.

@@ -7,15 +7,16 @@ import (
 
 	"github.com/gin-gonic/gin"
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/spf13/cobra"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	"gopkg.in/yaml.v3"
+
 	"github.com/otelfleet/otelfleet/pkg/config"
 	_ "github.com/otelfleet/otelfleet/pkg/logutil"
 	"github.com/otelfleet/otelfleet/pkg/server"
 	"github.com/otelfleet/otelfleet/pkg/util/traceutil"
 	"github.com/otelfleet/otelfleet/pkg/version"
-	"github.com/spf13/cobra"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/propagation"
-	"gopkg.in/yaml.v3"
 )
 
 func init() {
@@ -26,7 +27,7 @@ func BuildRootCommand() *cobra.Command {
 	var configFilePath string
 	cmd := &cobra.Command{
 		Use: "otelfleet",
-		Run: func(cmd *cobra.Command, args []string) {
+		Run: func(cmd *cobra.Command, _ []string) {
 			logger := slog.Default()
 			cfg := &config.Config{}
 			if configFilePath != "" {

@@ -4,11 +4,12 @@ import (
 	"context"
 	"sync/atomic"
 
-	keyvalue_v1alpha1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/anypb"
+
+	keyvalue_v1alpha1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/storage/object"
 )
 
 type stoppingWrapper struct {

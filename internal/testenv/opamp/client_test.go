@@ -9,14 +9,15 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/open-telemetry/opamp-go/protobufs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/otelfleet/otelfleet/internal/testenv"
 	"github.com/otelfleet/otelfleet/internal/testenv/opamp"
 	deploymentv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1/v1alpha1connect"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	opampsvc "github.com/otelfleet/otelfleet/pkg/services/opamp"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -26,7 +27,7 @@ const (
 
 func TestClient(t *testing.T) {
 	cfg := &config.Config{
-		HttpListenAddr: "127.0.0.1:0",
+		HTTPListenAddr: "127.0.0.1:0",
 		GRPCListenAddr: "127.0.0.1:0",
 		Services:       []string{"gateway"},
 		StorageConfig: &config.StorageConfig{

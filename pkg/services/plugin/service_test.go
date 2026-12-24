@@ -16,15 +16,16 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/grafana/dskit/services"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
+
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/plugin"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/services/otlp"
 	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/otel/trace"
-	"go.opentelemetry.io/otel/trace/noop"
 )
 
 type noopTracers struct{}
@@ -55,7 +56,7 @@ type fakePlugin struct {
 
 func newFakePlugin(t *testing.T) *fakePlugin {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "fake-plugin-")
+	dir, err := os.MkdirTemp("", "fake-plugin-") //nolint:usetesting // unix socket paths are length limited
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	f := &fakePlugin{socket: filepath.Join(dir, "http.sock"), exitedC: make(chan struct{}), status: http.StatusNoContent}

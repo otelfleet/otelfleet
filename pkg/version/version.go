@@ -13,9 +13,10 @@ func FullVersion() string {
 	sb.WriteString(Distribution)
 
 	return sb.String()
-
 }
 
-var Version = "v0.0.0-dev"
-var Commit = ""
-var Distribution = "oss"
+var (
+	Version      = "v0.0.0-dev"
+	Commit       = ""
+	Distribution = "oss"
+)

@@ -7,12 +7,13 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/grafana/dskit/server"
+
 	"github.com/otelfleet/otelfleet/pkg/logutil"
 )
 
 func printRoutes(r *mux.Router, l *slog.Logger) {
 	l.Debug("walking routes")
-	err := r.Walk(func(route *mux.Route, router *mux.Router, ancestors []*mux.Route) error {
+	err := r.Walk(func(route *mux.Route, _ *mux.Router, _ []*mux.Route) error {
 		path, err := route.GetPathRegexp()
 		if err != nil {
 			fmt.Printf("failed to get path regexp %s\n", err)

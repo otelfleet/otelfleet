@@ -10,6 +10,7 @@ import (
 	"github.com/VictoriaMetrics/VictoriaTraces/app/vtinsert/insertutil"
 	"github.com/VictoriaMetrics/VictoriaTraces/app/vtselect"
 	"github.com/VictoriaMetrics/VictoriaTraces/app/vtstorage"
+
 	pluginv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/plugin/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/plugin/serve"
 )

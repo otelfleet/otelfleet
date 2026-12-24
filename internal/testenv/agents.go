@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/open-telemetry/opamp-go/client/types"
 	"github.com/open-telemetry/opamp-go/protobufs"
+
 	"github.com/otelfleet/otelfleet/internal/testenv/opamp"
 	"github.com/otelfleet/otelfleet/internal/testenv/tui"
 	opampsvc "github.com/otelfleet/otelfleet/pkg/services/opamp"

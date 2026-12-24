@@ -3,46 +3,39 @@ package revision
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/cespare/xxhash/v2"
-	keyvaluev1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/storage/kv"
-	"github.com/otelfleet/otelfleet/pkg/util"
-	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	keyvaluev1 "github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/storage/kv"
+	"github.com/otelfleet/otelfleet/pkg/util"
+	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 )
 
 const (
 	defaultLimit = 50
 )
 
-type RevisionEngine struct {
+type Engine struct {
 	kv kv.BaseKV
 }
 
-func NewRevisionEngine(kv kv.BaseKV) *RevisionEngine {
-	return &RevisionEngine{kv: kv}
+func NewRevisionEngine(kv kv.BaseKV) *Engine {
+	return &Engine{kv: kv}
 }
 
-func (e *RevisionEngine) pathRevision(base string, revision uint64) string {
+func (e *Engine) pathRevision(base string, revision uint64) string {
 	return fmt.Sprintf("%s/%016x", base, revision)
 }
 
-func contentHash(data []byte) []byte {
-	h := make([]byte, 8)
-	binary.BigEndian.PutUint64(h, xxhash.Sum64(data))
-	return h
-}
-
-func (e *RevisionEngine) current(ctx context.Context, base string) (*keyvaluev1.KeyValueObject, error) {
+func (e *Engine) current(ctx context.Context, base string) (*keyvaluev1.KeyValueObject, error) {
 	data, err := e.kv.GetLatest(ctx, base)
 	if err != nil {
 		if grpcutil.IsErrorNotFound(err) {
@@ -53,7 +46,7 @@ func (e *RevisionEngine) current(ctx context.Context, base string) (*keyvaluev1.
 	return decodeKeyValueObject(data)
 }
 
-func (e *RevisionEngine) Put(ctx context.Context, base, typeURL string, revision uint64, obj *anypb.Any) (*keyvaluev1.KeyValueObject, error) {
+func (e *Engine) Put(ctx context.Context, base, typeURL string, revision uint64, obj *anypb.Any) (*keyvaluev1.KeyValueObject, error) {
 	cur, err := e.current(ctx, base)
 	if err != nil {
 		return nil, err
@@ -94,7 +87,7 @@ func (e *RevisionEngine) Put(ctx context.Context, base, typeURL string, revision
 	return newObj, nil
 }
 
-func (e *RevisionEngine) Get(ctx context.Context, base string) (*keyvaluev1.KeyValueObject, error) {
+func (e *Engine) Get(ctx context.Context, base string) (*keyvaluev1.KeyValueObject, error) {
 	cur, err := e.current(ctx, base)
 	if err != nil {
 		return nil, err
@@ -105,7 +98,7 @@ func (e *RevisionEngine) Get(ctx context.Context, base string) (*keyvaluev1.KeyV
 	return cur, nil
 }
 
-func (e *RevisionEngine) GetRevision(ctx context.Context, base string, revision uint64) (*keyvaluev1.KeyValueObject, error) {
+func (e *Engine) GetRevision(ctx context.Context, base string, revision uint64) (*keyvaluev1.KeyValueObject, error) {
 	data, err := e.kv.Get(ctx, e.pathRevision(base, revision))
 	if err != nil {
 		return nil, err
@@ -120,7 +113,7 @@ func (e *RevisionEngine) GetRevision(ctx context.Context, base string, revision 
 	return obj, nil
 }
 
-func (e *RevisionEngine) Delete(ctx context.Context, base string) error {
+func (e *Engine) Delete(ctx context.Context, base string) error {
 	cur, err := e.current(ctx, base)
 	if err != nil {
 		return err
@@ -132,7 +125,7 @@ func (e *RevisionEngine) Delete(ctx context.Context, base string) error {
 	return e.kv.Put(ctx, e.pathRevision(base, tombstone.GetRevision()), encodeProto(tombstone))
 }
 
-func (e *RevisionEngine) ListLatest(ctx context.Context, listPrefix string) (map[string]*keyvaluev1.KeyValueObject, error) {
+func (e *Engine) ListLatest(ctx context.Context, listPrefix string) (map[string]*keyvaluev1.KeyValueObject, error) {
 	entries, err := e.kv.ListEntries(ctx, listPrefix)
 	if err != nil {
 		return nil, err
@@ -158,7 +151,7 @@ func (e *RevisionEngine) ListLatest(ctx context.Context, listPrefix string) (map
 	return latest, nil
 }
 
-func (e *RevisionEngine) History(ctx context.Context, base string, offset, limit uint64) (*keyvaluev1.GetHistoryResponse, error) {
+func (e *Engine) History(ctx context.Context, base string, offset, limit uint64) (*keyvaluev1.GetHistoryResponse, error) {
 	if limit <= 0 {
 		limit = defaultLimit
 	}
@@ -218,7 +211,7 @@ func (e *RevisionEngine) History(ctx context.Context, base string, offset, limit
 
 const bufN = 16
 
-func (e *RevisionEngine) Watch(ctx context.Context, base string) (<-chan *keyvaluev1.WatchEvent, error) {
+func (e *Engine) Watch(ctx context.Context, base string) (<-chan *keyvaluev1.WatchEvent, error) {
 	resp, err := e.kv.GetLatest(ctx, base)
 	if err != nil {
 		return nil, err

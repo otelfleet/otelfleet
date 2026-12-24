@@ -246,7 +246,7 @@ func (c *CLI) liveCheck(ctx context.Context, samples []sample, resources []map[s
 }
 
 func (c *CLI) command(ctx context.Context, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, c.Binary, args...)
+	cmd := exec.CommandContext(ctx, c.Binary, args...) //nolint:gosec // binary path comes from server config
 	cmd.Dir = c.CacheDir
 	cmd.Env = c.env
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }

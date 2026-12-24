@@ -10,14 +10,15 @@ import (
 	"connectrpc.com/connect"
 	"connectrpc.com/otelconnect"
 	"github.com/gorilla/mux"
-	"github.com/otelfleet/otelfleet/pkg/logutil"
-	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+
+	"github.com/otelfleet/otelfleet/pkg/logutil"
+	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 )
 
 type HTTPRegistrar interface {
@@ -141,7 +142,7 @@ func (r *httpRegistrar) wrapHTTP(next http.Handler) http.Handler {
 	}
 	logged := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		started := time.Now()
-		logger := requestLogger(r.logger, req.Context()).With("method", req.Method, "path", req.URL.Path)
+		logger := requestLogger(req.Context(), r.logger).With("method", req.Method, "path", req.URL.Path)
 		ctx := context.WithValue(req.Context(), httpSpanKey{}, true)
 		req = req.WithContext(logutil.WithContext(ctx, logger))
 		next.ServeHTTP(w, req)
@@ -206,7 +207,7 @@ type connectLoggingInterceptor struct{ logger *slog.Logger }
 func (i connectLoggingInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 		started := time.Now()
-		logger := requestLogger(i.logger, ctx).With("procedure", req.Spec().Procedure)
+		logger := requestLogger(ctx, i.logger).With("procedure", req.Spec().Procedure)
 		resp, err := next(logutil.WithContext(ctx, logger), req)
 		recordRPCSpan(ctx, req.Spec(), req.Peer(), err)
 		logger.Log(ctx, logutil.LevelTrace, "request completed", "duration", time.Since(started), "code", connect.CodeOf(err))
@@ -221,7 +222,7 @@ func (i connectLoggingInterceptor) WrapStreamingClient(next connect.StreamingCli
 func (i connectLoggingInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		started := time.Now()
-		logger := requestLogger(i.logger, ctx).With("procedure", conn.Spec().Procedure)
+		logger := requestLogger(ctx, i.logger).With("procedure", conn.Spec().Procedure)
 		err := next(logutil.WithContext(ctx, logger), conn)
 		recordRPCSpan(ctx, conn.Spec(), conn.Peer(), err)
 		logger.Log(ctx, logutil.LevelTrace, "request completed", "duration", time.Since(started), "code", connect.CodeOf(err))
@@ -229,7 +230,7 @@ func (i connectLoggingInterceptor) WrapStreamingHandler(next connect.StreamingHa
 	}
 }
 
-func requestLogger(logger *slog.Logger, ctx context.Context) *slog.Logger {
+func requestLogger(ctx context.Context, logger *slog.Logger) *slog.Logger {
 	spanContext := trace.SpanContextFromContext(ctx)
 	if spanContext.IsValid() {
 		return logger.With("trace_id", spanContext.TraceID().String(), "span_id", spanContext.SpanID().String())
@@ -241,7 +242,7 @@ func GRPCUnaryInstrumentation(logger *slog.Logger, tp trace.TracerProvider) grpc
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		ctx, span := tp.Tracer("github.com/otelfleet/otelfleet/grpc").Start(ctx, info.FullMethod, trace.WithSpanKind(trace.SpanKindServer))
 		defer span.End()
-		reqLog := requestLogger(logger, ctx).With("procedure", info.FullMethod)
+		reqLog := requestLogger(ctx, logger).With("procedure", info.FullMethod)
 		started := time.Now()
 		resp, err := handler(logutil.WithContext(ctx, reqLog), req)
 		reqLog.Log(ctx, logutil.LevelTrace, "request completed", "duration", time.Since(started), "error", err)
@@ -253,7 +254,7 @@ func GRPCStreamInstrumentation(logger *slog.Logger, tp trace.TracerProvider) grp
 	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		ctx, span := tp.Tracer("github.com/otelfleet/otelfleet/grpc").Start(stream.Context(), info.FullMethod, trace.WithSpanKind(trace.SpanKindServer))
 		defer span.End()
-		reqLog := requestLogger(logger, ctx).With("procedure", info.FullMethod)
+		reqLog := requestLogger(ctx, logger).With("procedure", info.FullMethod)
 		started := time.Now()
 		err := handler(srv, contextServerStream{ServerStream: stream, ctx: logutil.WithContext(ctx, reqLog)})
 		reqLog.Log(ctx, logutil.LevelTrace, "request completed", "duration", time.Since(started), "error", err)

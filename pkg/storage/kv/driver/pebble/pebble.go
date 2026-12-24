@@ -9,6 +9,7 @@ import (
 
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
+
 	"github.com/otelfleet/otelcol-lsp/pkg/logutil"
 	"github.com/otelfleet/otelfleet/pkg/storage/kv"
 	"github.com/otelfleet/otelfleet/pkg/util/contextutil"
@@ -33,7 +34,7 @@ func (p pebbleLogger) Fatalf(msg string, args ...any) {
 	log.Fatalf(msg, args...)
 }
 
-func (p pebbleLogger) Eventf(ctx context.Context, msg string, args ...any) {
+func (p pebbleLogger) Eventf(_ context.Context, msg string, args ...any) {
 	p.logger.Debug(fmt.Sprintf(msg, args...))
 }
 
@@ -217,7 +218,7 @@ func (k *prefixedKV) List(ctx context.Context, listPrefix string) ([][]byte, err
 	return vs, nil
 }
 
-func (k *prefixedKV) ListEntries(ctx context.Context, listPrefix string) ([]kv.KVEntry, error) {
+func (k *prefixedKV) ListEntries(ctx context.Context, listPrefix string) ([]kv.Entry, error) {
 	prefix := k.listPrefix(listPrefix)
 	pn := len(prefix)
 	upper := make([]byte, len(prefix))
@@ -231,11 +232,11 @@ func (k *prefixedKV) ListEntries(ctx context.Context, listPrefix string) ([]kv.K
 		return nil, err
 	}
 	defer iter.Close()
-	entries := []kv.KVEntry{}
+	entries := []kv.Entry{}
 	for iter.First(); iter.Valid(); iter.Next() {
 		value := make([]byte, len(iter.Value()))
 		copy(value, iter.Value())
-		entries = append(entries, kv.KVEntry{
+		entries = append(entries, kv.Entry{
 			Key:   string(iter.Key()[pn:]),
 			Value: value,
 		})
@@ -312,6 +313,6 @@ func (k *prefixedKV) drainChanges(ctx context.Context, out chan<- kv.WatchEvent,
 }
 
 var (
-	_ kv.BaseKV   = (*prefixedKV)(nil)
-	_ kv.KVBroker = (*KVBroker)(nil)
+	_ kv.BaseKV = (*prefixedKV)(nil)
+	_ kv.Broker = (*KVBroker)(nil)
 )

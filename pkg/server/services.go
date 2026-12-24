@@ -9,6 +9,11 @@ import (
 	"github.com/grafana/dskit/middleware"
 	"github.com/grafana/dskit/modules"
 	"github.com/grafana/dskit/services"
+	"github.com/rs/cors"
+	"github.com/samber/lo"
+	"golang.org/x/net/http2"
+	"golang.org/x/net/http2/h2c"
+
 	authv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/session"
@@ -29,10 +34,6 @@ import (
 	su "github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 	"github.com/otelfleet/otelfleet/pkg/weaver"
 	"github.com/otelfleet/otelfleet/pkg/weaver/registry"
-	"github.com/rs/cors"
-	"github.com/samber/lo"
-	"golang.org/x/net/http2"
-	"golang.org/x/net/http2/h2c"
 )
 
 func (o *OtelFleet) configureExtensions(name su.Module, svc services.Service) {
@@ -358,7 +359,9 @@ func (o *OtelFleet) newServerService(servicesToWaitFor func() []services.Service
 
 		o.server.Shutdown()
 		o.server.Stop()
-		<-serverDone
+		if err := <-serverDone; err != nil {
+			l.With("err", err).Error("server exited with error during shutdown")
+		}
 		l.Info("server stopped")
 		return nil
 	}

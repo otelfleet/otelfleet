@@ -11,6 +11,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/grafana/dskit/services"
+
 	"github.com/otelfleet/otelfleet/pkg/config"
 	otelfleetsvc "github.com/otelfleet/otelfleet/pkg/services"
 )
@@ -36,8 +37,8 @@ func NewUIService(cfg *config.UIConfig) (*UIService, error) {
 	}
 	u.handler = handler
 
-	if cfg.ApiURL != "" {
-		proxy, err := newUpstreamProxy(cfg.ApiURL)
+	if cfg.APIURL != "" {
+		proxy, err := newUpstreamProxy(cfg.APIURL)
 		if err != nil {
 			return nil, err
 		}

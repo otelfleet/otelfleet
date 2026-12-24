@@ -15,14 +15,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+	"golang.org/x/mod/modfile"
+	"gopkg.in/yaml.v3"
+
 	"github.com/otelfleet/otelfleet/internal/testenv/freeport"
 	"github.com/otelfleet/otelfleet/internal/testenv/tui"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
 	"github.com/otelfleet/otelfleet/pkg/server"
-	"github.com/spf13/cobra"
-	"golang.org/x/mod/modfile"
-	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -69,7 +70,7 @@ func BuildEnvCLI() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "testenv",
 		SilenceUsage: true,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			return run(cmd.Context(), configPath, pluginsDir)
 		},
 	}
@@ -199,7 +200,7 @@ func loadConfig(path string) (*config.Config, error) {
 }
 
 func applyListenAddrs(cfg *config.Config, httpAddr, grpcAddr, opampAddr string) {
-	cfg.HttpListenAddr = httpAddr
+	cfg.HTTPListenAddr = httpAddr
 	cfg.GRPCListenAddr = grpcAddr
 	cfg.GatewayAdvertiseAddr = httpAddr
 	if cfg.OpAMP == nil {

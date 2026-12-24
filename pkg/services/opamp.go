@@ -7,7 +7,6 @@ import (
 	clienttypes "github.com/open-telemetry/opamp-go/client/types"
 	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/open-telemetry/opamp-go/server/types"
-	servertypes "github.com/open-telemetry/opamp-go/server/types"
 )
 
 type OpAmpServerHandler interface {
@@ -16,7 +15,7 @@ type OpAmpServerHandler interface {
 
 	// OnConnected is called when an incoming OpAMP connection is successfully
 	// established after OnConnecting() returns.
-	OnConnected(ctx context.Context, conn servertypes.Connection)
+	OnConnected(ctx context.Context, conn types.Connection)
 
 	// OnMessage is called when a message is received from the connection. Can happen
 	// only after OnConnected().
@@ -25,13 +24,13 @@ type OpAmpServerHandler interface {
 	// If the return is not nil it will be sent as a response to the Agent.
 	// For plain HTTP requests once OnMessage returns and the response is sent
 	// to the Agent the OnConnectionClose message will be called immediately.
-	OnMessage(ctx context.Context, conn servertypes.Connection, message *protobufs.AgentToServer) *protobufs.ServerToAgent
+	OnMessage(ctx context.Context, conn types.Connection, message *protobufs.AgentToServer) *protobufs.ServerToAgent
 
 	// OnConnectionClose is called when the OpAMP connection is closed.
-	OnConnectionClose(conn servertypes.Connection)
+	OnConnectionClose(conn types.Connection)
 
 	// OnReadMessageError is called when an error occurs while reading or deserializing a message.
-	OnReadMessageError(conn servertypes.Connection, mt int, msgByte []byte, err error)
+	OnReadMessageError(conn types.Connection, mt int, msgByte []byte, err error)
 
 	// OnMessageResponseError is called when an error occurs while sending the response message from the OnMessage loop.
 	OnMessageResponseError(conn types.Connection, message *protobufs.ServerToAgent, err error)

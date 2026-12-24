@@ -7,12 +7,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-var (
-	deterministicMarshalOpts = proto.MarshalOptions{
-		AllowPartial:  true,
-		Deterministic: true,
-	}
-)
+var deterministicMarshalOpts = proto.MarshalOptions{
+	AllowPartial:  true,
+	Deterministic: true,
+}
 
 func KeyVal(key, val string) *protobufs.KeyValue {
 	return &protobufs.KeyValue{

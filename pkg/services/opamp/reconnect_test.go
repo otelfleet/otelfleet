@@ -8,12 +8,13 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/deployment"
-	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/deployment"
+	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 )
 
 func TestReconnectGraceRun(t *testing.T) {

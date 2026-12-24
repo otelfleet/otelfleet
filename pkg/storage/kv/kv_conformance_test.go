@@ -8,11 +8,12 @@ import (
 
 	"github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/vfs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/otelfleet/otelfleet/pkg/storage/kv"
 	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestBaseKV(t *testing.T) {
@@ -184,23 +185,23 @@ func testList(t *testing.T, store kv.BaseKV) {
 
 	for name, tc := range map[string]struct {
 		prefix string
-		want   []kv.KVEntry
+		want   []kv.Entry
 	}{
-		"whole store": {prefix: "", want: []kv.KVEntry{
+		"whole store": {prefix: "", want: []kv.Entry{
 			{Key: "p/a", Value: []byte("1")},
 			{Key: "p/b", Value: []byte("2")},
 			{Key: "p/c/d", Value: []byte("3")},
 			{Key: "q/a", Value: []byte("4")},
 		}},
-		"subtree": {prefix: "p", want: []kv.KVEntry{
+		"subtree": {prefix: "p", want: []kv.Entry{
 			{Key: "a", Value: []byte("1")},
 			{Key: "b", Value: []byte("2")},
 			{Key: "c/d", Value: []byte("3")},
 		}},
-		"nested subtree": {prefix: "p/c", want: []kv.KVEntry{
+		"nested subtree": {prefix: "p/c", want: []kv.Entry{
 			{Key: "d", Value: []byte("3")},
 		}},
-		"prefix with no entries": {prefix: "zz", want: []kv.KVEntry{}},
+		"prefix with no entries": {prefix: "zz", want: []kv.Entry{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
@@ -219,7 +220,7 @@ func testList(t *testing.T, store kv.BaseKV) {
 	}
 }
 
-func entryKeys(entries []kv.KVEntry) []string {
+func entryKeys(entries []kv.Entry) []string {
 	keys := make([]string, len(entries))
 	for i, e := range entries {
 		keys[i] = e.Key
@@ -227,7 +228,7 @@ func entryKeys(entries []kv.KVEntry) []string {
 	return keys
 }
 
-func entryValues(entries []kv.KVEntry) [][]byte {
+func entryValues(entries []kv.Entry) [][]byte {
 	values := make([][]byte, len(entries))
 	for i, e := range entries {
 		values[i] = e.Value

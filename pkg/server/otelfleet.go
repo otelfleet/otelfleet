@@ -14,12 +14,8 @@ import (
 	"strconv"
 	"time"
 
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-
-	"connectrpc.com/validate"
-
 	"connectrpc.com/connect"
+	"connectrpc.com/validate"
 	"github.com/go-kit/log"
 	"github.com/go-kit/log/level"
 	dslog "github.com/grafana/dskit/log"
@@ -27,6 +23,10 @@ import (
 	"github.com/grafana/dskit/server"
 	"github.com/grafana/dskit/services"
 	"github.com/grafana/dskit/signals"
+	"github.com/prometheus/client_golang/prometheus"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	bootstrapv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/bootstrap/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
@@ -41,7 +41,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/util/connectutil"
 	"github.com/otelfleet/otelfleet/pkg/util/contextutil"
 	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
-	"github.com/prometheus/client_golang/prometheus"
 )
 
 func initLogger(out io.Writer, logFormat string, logLevel dslog.Level) *logger {
@@ -74,7 +73,7 @@ type OtelFleet struct {
 	mm   *modules.Manager
 	deps map[serviceutil.Module][]serviceutil.Module
 
-	store      *storagesvc.StorageService
+	store      *storagesvc.Service
 	tokenStore object.KeyValue[*bootstrapv1alpha1.BootstrapToken]
 	deployMgr  deployment.Manager
 
@@ -155,7 +154,7 @@ func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory, opts ..
 		shutdownC: make(chan struct{}),
 	}
 
-	httpListenHost, httpListenPort, err := net.SplitHostPort(cfg.HttpListenAddr)
+	httpListenHost, httpListenPort, err := net.SplitHostPort(cfg.HTTPListenAddr)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse http_listen_addr : %w", err)
 	}
@@ -175,7 +174,7 @@ func New(cfg config.Config, tracers otelfleet_svc.TracerProviderFactory, opts ..
 	}
 
 	conf := server.Config{
-		HTTPListenNetwork:             cfg.HttpListenNetwork,
+		HTTPListenNetwork:             cfg.HTTPListenNetwork,
 		HTTPListenAddress:             httpListenHost,
 		HTTPListenPort:                httpListenPortNum,
 		GRPCListenAddress:             grpcListenHost,
@@ -274,7 +273,7 @@ func (o *OtelFleet) Run(ctx context.Context) error {
 
 		for m, s := range svcMap {
 			if s == service {
-				if service.FailureCase() == modules.ErrStopProcess {
+				if errors.Is(service.FailureCase(), modules.ErrStopProcess) {
 					o.logger.With(
 						"module", m,
 					).With(
@@ -331,7 +330,7 @@ func (o *OtelFleet) Run(ctx context.Context) error {
 
 	if failed := mgr.ServicesByState()[services.Failed]; len(failed) > 0 {
 		for _, f := range failed {
-			if f.FailureCase() != modules.ErrStopProcess {
+			if !errors.Is(f.FailureCase(), modules.ErrStopProcess) {
 				// Details were reported via failure listener before
 				return fmt.Errorf("services failed")
 			}

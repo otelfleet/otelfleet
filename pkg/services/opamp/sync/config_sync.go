@@ -6,16 +6,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	configv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/config/v1alpha1"
-	routev1alpha1 "github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/deployment"
-	"github.com/otelfleet/otelfleet/pkg/router"
-	"github.com/otelfleet/otelfleet/pkg/storage/object"
-	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	routev1alpha1 "github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/router"
+	"github.com/otelfleet/otelfleet/pkg/storage/object"
+	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 )
 
 // TODO : replace with watch
@@ -37,9 +36,6 @@ type ConfigFilterSyncOptions struct {
 type ConfigFilterSync struct {
 	tracer trace.Tracer
 	ConfigFilterSyncOptions
-
-	mgr             deployment.Manager
-	assignedConfigs object.KeyValue[*configv1alpha1.AssignedConfig]
 
 	routerKV object.KeyValue[*routev1alpha1.Router]
 
@@ -64,7 +60,6 @@ func (s *ConfigFilterSync) Start(ctx context.Context) error {
 	// TODO : we should definitely do a backoff.Retry here for starting.
 	syncErr := s.sync(ctx)
 	if grpcutil.IsError(codes.NotFound, syncErr) {
-
 		// TODO : should we bootstrap a router when its not found?
 		// TODO : do we need to enforce a default global config?
 		return nil
@@ -106,7 +101,6 @@ func (s *ConfigFilterSync) sync(ctx context.Context) error {
 	s.curRouter.Store(&matcher)
 
 	return nil
-
 }
 
 func (s *ConfigFilterSync) Match(ctx context.Context, labels map[string]string) (configRef string, err error) {

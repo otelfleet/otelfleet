@@ -2,6 +2,7 @@ package deployment
 
 import (
 	"github.com/open-telemetry/opamp-go/protobufs"
+
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 )
 
