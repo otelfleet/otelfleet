@@ -1,4 +1,4 @@
-.PHONY: build build-ui build-go build-server build-plugins get-weaver setup-ui test cover clean example storybook testenv testenv-rebuild
+.PHONY: build build-ui build-go build-server build-plugins build-testenv get-weaver setup-ui test cover clean example storybook testenv testenv-rebuild
 
 VERSION ?= $(shell git describe --tags --always --dirty)
 GITCOMMIT := $(shell git rev-parse --short HEAD)
@@ -52,11 +52,14 @@ build-plugins:
 get-weaver:
 	$(DAGGER_BUILD) weaver $(DAGGER_GOTARGET) --output=$(WEAVER_DIST)/weaver
 
-testenv:
-	cd internal/testenv && GOWORK=off go run ./cmd
+build-testenv:
+	$(DAGGER_BINARIES) --targets=testenv --output=.
+
+testenv: build-testenv
+	./bin/testenv
 
 testenv-rebuild: build
-	cd internal/testenv && GOWORK=off go run ./cmd
+	./bin/testenv
 
 test: ## Runs the go tests.
 	@echo "==> $@"

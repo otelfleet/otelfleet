@@ -52,6 +52,7 @@ func (r Build) MarshalJSON() ([]byte, error) {
 		WeaverVersion string
 		GoSource      *dagger.Directory
 		UISource      *dagger.Directory
+		TestenvSource *dagger.Directory
 	}
 	concrete.GoImage = r.GoImage
 	concrete.NodeImage = r.NodeImage
@@ -59,6 +60,7 @@ func (r Build) MarshalJSON() ([]byte, error) {
 	concrete.WeaverVersion = r.WeaverVersion
 	concrete.GoSource = r.GoSource
 	concrete.UISource = r.UISource
+	concrete.TestenvSource = r.TestenvSource
 	return json.Marshal(&concrete)
 }
 
@@ -70,6 +72,7 @@ func (r *Build) UnmarshalJSON(bs []byte) error {
 		WeaverVersion string
 		GoSource      *dagger.Directory
 		UISource      *dagger.Directory
+		TestenvSource *dagger.Directory
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
@@ -81,6 +84,7 @@ func (r *Build) UnmarshalJSON(bs []byte) error {
 	r.WeaverVersion = concrete.WeaverVersion
 	r.GoSource = concrete.GoSource
 	r.UISource = concrete.UISource
+	r.TestenvSource = concrete.TestenvSource
 	return nil
 }
 
