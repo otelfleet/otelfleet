@@ -104,11 +104,15 @@ func (s *ConfigFilterSync) sync(ctx context.Context) error {
 	return nil
 }
 
-func (s *ConfigFilterSync) Match(ctx context.Context, labels map[string]string) (configRef string, err error) {
+func (s *ConfigFilterSync) Match(ctx context.Context, labels map[string]string) (*router.MatchResult, error) {
 	matcher := s.curRouter.Load()
 	if matcher == nil {
-		return "", status.Error(codes.NotFound, "no router loaded")
+		return nil, status.Error(codes.NotFound, "no router loaded")
 	}
 	m := *matcher
-	return m.Match(ctx, labels).ConfigRef, nil
+	res := m.Match(ctx, labels)
+	if !res.Config.IsSet {
+		return nil, status.Error(codes.NotFound, "no router match")
+	}
+	return &res, nil
 }

@@ -145,12 +145,11 @@ func (x *ListTokenReponse) GetTokens() []*BootstrapToken {
 }
 
 type CreateTokenRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	TTL             *durationpb.Duration   `protobuf:"bytes,1,opt,name=TTL,proto3" json:"TTL,omitempty"`
-	ConfigReference *string                `protobuf:"bytes,2,opt,name=configReference,proto3,oneof" json:"configReference,omitempty"`
-	Labels          map[string]string      `protobuf:"bytes,3,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TTL           *durationpb.Duration   `protobuf:"bytes,1,opt,name=TTL,proto3" json:"TTL,omitempty"`
+	Labels        map[string]string      `protobuf:"bytes,2,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateTokenRequest) Reset() {
@@ -188,13 +187,6 @@ func (x *CreateTokenRequest) GetTTL() *durationpb.Duration {
 		return x.TTL
 	}
 	return nil
-}
-
-func (x *CreateTokenRequest) GetConfigReference() string {
-	if x != nil && x.ConfigReference != nil {
-		return *x.ConfigReference
-	}
-	return ""
 }
 
 func (x *CreateTokenRequest) GetLabels() map[string]string {
@@ -368,15 +360,13 @@ const file_pkg_api_bootstrap_v1alpha1_bootstrap_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\t\n" +
 	"\a_Expiry\"N\n" +
 	"\x10ListTokenReponse\x12:\n" +
-	"\x06tokens\x18\x01 \x03(\v2\".bootstrap.v1alpha1.BootstrapTokenR\x06tokens\"\x8b\x02\n" +
+	"\x06tokens\x18\x01 \x03(\v2\".bootstrap.v1alpha1.BootstrapTokenR\x06tokens\"\xc8\x01\n" +
 	"\x12CreateTokenRequest\x12+\n" +
-	"\x03TTL\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\x03TTL\x12-\n" +
-	"\x0fconfigReference\x18\x02 \x01(\tH\x00R\x0fconfigReference\x88\x01\x01\x12J\n" +
-	"\x06labels\x18\x03 \x03(\v22.bootstrap.v1alpha1.CreateTokenRequest.LabelsEntryR\x06labels\x1a9\n" +
+	"\x03TTL\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\x03TTL\x12J\n" +
+	"\x06labels\x18\x02 \x03(\v22.bootstrap.v1alpha1.CreateTokenRequest.LabelsEntryR\x06labels\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x12\n" +
-	"\x10_configReference\"$\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"$\n" +
 	"\x12DeleteTokenRequest\x12\x0e\n" +
 	"\x02ID\x18\x01 \x01(\tR\x02ID\"\xa9\x01\n" +
 	"\x11SignatureResponse\x12U\n" +
@@ -450,7 +440,6 @@ func file_pkg_api_bootstrap_v1alpha1_bootstrap_proto_init() {
 		return
 	}
 	file_pkg_api_bootstrap_v1alpha1_bootstrap_proto_msgTypes[0].OneofWrappers = []any{}
-	file_pkg_api_bootstrap_v1alpha1_bootstrap_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

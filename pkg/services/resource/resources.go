@@ -7,9 +7,12 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/anypb"
 
 	"github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1/v1alpha1connect"
+	routev1alpha1 "github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/router"
 )
 
 func (s *Server) validateTypeURL(typeURL string) error {
@@ -27,6 +30,17 @@ func validateResourceKey(key string) error {
 		if part == ".." {
 			return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("resource key must not contain '..'"))
 		}
+	}
+	return nil
+}
+
+func validateRouter(obj *anypb.Any) error {
+	pb := &routev1alpha1.Router{}
+	if err := obj.UnmarshalTo(pb); err != nil {
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid router: %w", err))
+	}
+	if _, err := router.NewMatcher(pb); err != nil {
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid router: %w", err))
 	}
 	return nil
 }
@@ -58,6 +72,10 @@ func (s *Server) PutEntity(ctx context.Context, req *connect.Request[v1alpha1.Pu
 		return nil, err
 	}
 	if err := s.validateTypeURL(req.Msg.GetEntity().GetTypeUrl()); err != nil {
+		return nil, err
+	}
+
+	if err := validateRouter(req.Msg.GetEntity().GetObj()); err != nil {
 		return nil, err
 	}
 

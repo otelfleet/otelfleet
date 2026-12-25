@@ -2,6 +2,16 @@ syntax = "proto3";
 package common.v1alpha1;
 option go_package = "github.com/otelfleet/otelfleet/pkg/api/common/v1alpha1";
 
+
+// CollectorConfig is a complete OpenTelemetryConfig
+// It is assumed to be structurally valid. Runtime validity should
+// not be assumed.
+message CollectorConfig {
+    string content_type = 1;
+    bytes content = 2;
+}
+
+
 message Label {
     string key = 1;
     string value = 2;

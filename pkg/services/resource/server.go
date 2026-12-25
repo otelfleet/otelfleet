@@ -5,7 +5,6 @@ import (
 
 	"github.com/grafana/dskit/services"
 
-	"github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1/v1alpha1connect"
 	routev1alpha1 "github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
@@ -54,20 +53,6 @@ func (s *Server) ConfigureHTTP(reg otelfleet_svc.HTTPRegistrar) {
 // Returns the typeURLs of supported resources
 func (s *Server) SupportedResources() []string {
 	return []string{
-		protoutil.GetTypeURL(&v1alpha1.Receiver{}),
-		protoutil.GetTypeURL(&v1alpha1.ReceiverCollection{}),
-		protoutil.GetTypeURL(&v1alpha1.Processor{}),
-		protoutil.GetTypeURL(&v1alpha1.ProcessorCollection{}),
-		protoutil.GetTypeURL(&v1alpha1.Exporter{}),
-		protoutil.GetTypeURL(&v1alpha1.ExporterCollection{}),
-		protoutil.GetTypeURL(&v1alpha1.Connector{}),
-		protoutil.GetTypeURL(&v1alpha1.ConnectorCollection{}),
-		protoutil.GetTypeURL(&v1alpha1.Extension{}),
-		protoutil.GetTypeURL(&v1alpha1.ExtensionCollection{}),
-		protoutil.GetTypeURL(&v1alpha1.Pipeline{}),
-		protoutil.GetTypeURL(&v1alpha1.PipelineCollection{}),
-		protoutil.GetTypeURL(&v1alpha1.CollectorConfig{}),
-		// protoutil.GetTypeURL(&v1alpha1.ConfigFilter{}),
 		protoutil.GetTypeURL(&routev1alpha1.Router{}),
 	}
 }

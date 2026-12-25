@@ -28,3 +28,13 @@ service:
       processors: [batch]
       exporters: [debug]
 `
+
+var DefaultOtelPartialConfig = mustPartial(DefaultOtelConfig)
+
+func mustPartial(config string) Partial {
+	partial, err := ConfigBytesToPartial([]byte(config))
+	if err != nil {
+		panic(err)
+	}
+	return partial
+}

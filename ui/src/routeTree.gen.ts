@@ -11,19 +11,16 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
-import { Route as ConfigfilterRouteImport } from './routes/configfilter'
+import { Route as ConfigRouteImport } from './routes/config'
 import { Route as DeploymentsRouteImport } from './routes/deployments'
 import { Route as LogsRouteImport } from './routes/logs'
 import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as TracesRouteImport } from './routes/traces'
 import { Route as ValidationRouteImport } from './routes/validation'
-import { Route as ConfigfilterEditorRouteImport } from './routes/configfilter_.editor'
 import { Route as DeploymentsAgentIdRouteImport } from './routes/deployments.$agentId'
-import { Route as ResourcesTypeRouteImport } from './routes/resources.$type'
 import { Route as TokensTokenIdRouteImport } from './routes/tokens.$tokenId'
 import { Route as TokensCreateRouteImport } from './routes/tokens_.create'
-import { Route as ResourcesTypeEditorRouteImport } from './routes/resources.$type_.editor'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -35,9 +32,9 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ConfigfilterRoute = ConfigfilterRouteImport.update({
-  id: '/configfilter',
-  path: '/configfilter',
+const ConfigRoute = ConfigRouteImport.update({
+  id: '/config',
+  path: '/config',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DeploymentsRoute = DeploymentsRouteImport.update({
@@ -70,20 +67,10 @@ const ValidationRoute = ValidationRouteImport.update({
   path: '/validation',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ConfigfilterEditorRoute = ConfigfilterEditorRouteImport.update({
-  id: '/configfilter_/editor',
-  path: '/configfilter/editor',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DeploymentsAgentIdRoute = DeploymentsAgentIdRouteImport.update({
   id: '/$agentId',
   path: '/$agentId',
   getParentRoute: () => DeploymentsRoute,
-} as any)
-const ResourcesTypeRoute = ResourcesTypeRouteImport.update({
-  id: '/resources/$type',
-  path: '/resources/$type',
-  getParentRoute: () => rootRouteImport,
 } as any)
 const TokensTokenIdRoute = TokensTokenIdRouteImport.update({
   id: '/$tokenId',
@@ -95,132 +82,106 @@ const TokensCreateRoute = TokensCreateRouteImport.update({
   path: '/tokens/create',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ResourcesTypeEditorRoute = ResourcesTypeEditorRouteImport.update({
-  id: '/resources/$type_/editor',
-  path: '/resources/$type/editor',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
-  '/configfilter': typeof ConfigfilterRoute
+  '/config': typeof ConfigRoute
   '/deployments': typeof DeploymentsRouteWithChildren
   '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
   '/tokens': typeof TokensRouteWithChildren
   '/traces': typeof TracesRoute
   '/validation': typeof ValidationRoute
-  '/configfilter/editor': typeof ConfigfilterEditorRoute
   '/deployments/$agentId': typeof DeploymentsAgentIdRoute
-  '/resources/$type': typeof ResourcesTypeRoute
   '/tokens/$tokenId': typeof TokensTokenIdRoute
   '/tokens/create': typeof TokensCreateRoute
-  '/resources/$type/editor': typeof ResourcesTypeEditorRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
-  '/configfilter': typeof ConfigfilterRoute
+  '/config': typeof ConfigRoute
   '/deployments': typeof DeploymentsRouteWithChildren
   '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
   '/tokens': typeof TokensRouteWithChildren
   '/traces': typeof TracesRoute
   '/validation': typeof ValidationRoute
-  '/configfilter/editor': typeof ConfigfilterEditorRoute
   '/deployments/$agentId': typeof DeploymentsAgentIdRoute
-  '/resources/$type': typeof ResourcesTypeRoute
   '/tokens/$tokenId': typeof TokensTokenIdRoute
   '/tokens/create': typeof TokensCreateRoute
-  '/resources/$type/editor': typeof ResourcesTypeEditorRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
-  '/configfilter': typeof ConfigfilterRoute
+  '/config': typeof ConfigRoute
   '/deployments': typeof DeploymentsRouteWithChildren
   '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
   '/tokens': typeof TokensRouteWithChildren
   '/traces': typeof TracesRoute
   '/validation': typeof ValidationRoute
-  '/configfilter_/editor': typeof ConfigfilterEditorRoute
   '/deployments/$agentId': typeof DeploymentsAgentIdRoute
-  '/resources/$type': typeof ResourcesTypeRoute
   '/tokens/$tokenId': typeof TokensTokenIdRoute
   '/tokens_/create': typeof TokensCreateRoute
-  '/resources/$type_/editor': typeof ResourcesTypeEditorRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/about'
-    | '/configfilter'
+    | '/config'
     | '/deployments'
     | '/logs'
     | '/metrics'
     | '/tokens'
     | '/traces'
     | '/validation'
-    | '/configfilter/editor'
     | '/deployments/$agentId'
-    | '/resources/$type'
     | '/tokens/$tokenId'
     | '/tokens/create'
-    | '/resources/$type/editor'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
-    | '/configfilter'
+    | '/config'
     | '/deployments'
     | '/logs'
     | '/metrics'
     | '/tokens'
     | '/traces'
     | '/validation'
-    | '/configfilter/editor'
     | '/deployments/$agentId'
-    | '/resources/$type'
     | '/tokens/$tokenId'
     | '/tokens/create'
-    | '/resources/$type/editor'
   id:
     | '__root__'
     | '/'
     | '/about'
-    | '/configfilter'
+    | '/config'
     | '/deployments'
     | '/logs'
     | '/metrics'
     | '/tokens'
     | '/traces'
     | '/validation'
-    | '/configfilter_/editor'
     | '/deployments/$agentId'
-    | '/resources/$type'
     | '/tokens/$tokenId'
     | '/tokens_/create'
-    | '/resources/$type_/editor'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
-  ConfigfilterRoute: typeof ConfigfilterRoute
+  ConfigRoute: typeof ConfigRoute
   DeploymentsRoute: typeof DeploymentsRouteWithChildren
   LogsRoute: typeof LogsRoute
   MetricsRoute: typeof MetricsRoute
   TokensRoute: typeof TokensRouteWithChildren
   TracesRoute: typeof TracesRoute
   ValidationRoute: typeof ValidationRoute
-  ConfigfilterEditorRoute: typeof ConfigfilterEditorRoute
-  ResourcesTypeRoute: typeof ResourcesTypeRoute
   TokensCreateRoute: typeof TokensCreateRoute
-  ResourcesTypeEditorRoute: typeof ResourcesTypeEditorRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -239,11 +200,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/configfilter': {
-      id: '/configfilter'
-      path: '/configfilter'
-      fullPath: '/configfilter'
-      preLoaderRoute: typeof ConfigfilterRouteImport
+    '/config': {
+      id: '/config'
+      path: '/config'
+      fullPath: '/config'
+      preLoaderRoute: typeof ConfigRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/deployments': {
@@ -288,26 +249,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ValidationRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/configfilter_/editor': {
-      id: '/configfilter_/editor'
-      path: '/configfilter/editor'
-      fullPath: '/configfilter/editor'
-      preLoaderRoute: typeof ConfigfilterEditorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/deployments/$agentId': {
       id: '/deployments/$agentId'
       path: '/$agentId'
       fullPath: '/deployments/$agentId'
       preLoaderRoute: typeof DeploymentsAgentIdRouteImport
       parentRoute: typeof DeploymentsRoute
-    }
-    '/resources/$type': {
-      id: '/resources/$type'
-      path: '/resources/$type'
-      fullPath: '/resources/$type'
-      preLoaderRoute: typeof ResourcesTypeRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/tokens/$tokenId': {
       id: '/tokens/$tokenId'
@@ -321,13 +268,6 @@ declare module '@tanstack/react-router' {
       path: '/tokens/create'
       fullPath: '/tokens/create'
       preLoaderRoute: typeof TokensCreateRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/resources/$type_/editor': {
-      id: '/resources/$type_/editor'
-      path: '/resources/$type/editor'
-      fullPath: '/resources/$type/editor'
-      preLoaderRoute: typeof ResourcesTypeEditorRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -359,17 +299,14 @@ const TokensRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
-  ConfigfilterRoute: ConfigfilterRoute,
+  ConfigRoute: ConfigRoute,
   DeploymentsRoute: DeploymentsRouteWithChildren,
   LogsRoute: LogsRoute,
   MetricsRoute: MetricsRoute,
   TokensRoute: TokensRouteWithChildren,
   TracesRoute: TracesRoute,
   ValidationRoute: ValidationRoute,
-  ConfigfilterEditorRoute: ConfigfilterEditorRoute,
-  ResourcesTypeRoute: ResourcesTypeRoute,
   TokensCreateRoute: TokensCreateRoute,
-  ResourcesTypeEditorRoute: ResourcesTypeEditorRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

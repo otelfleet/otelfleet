@@ -24,12 +24,11 @@ const (
 )
 
 type Route struct {
-	state         protoimpl.MessageState  `protogen:"open.v1"`
-	Name          string                  `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Filters       []*v1alpha1.LabelFilter `protobuf:"bytes,2,rep,name=filters,proto3" json:"filters,omitempty"`
-	ConfigRef     string                  `protobuf:"bytes,3,opt,name=config_ref,json=configRef,proto3" json:"config_ref,omitempty"`
-	Routes        []*Route                `protobuf:"bytes,4,rep,name=routes,proto3" json:"routes,omitempty"`
-	Use           string                  `protobuf:"bytes,5,opt,name=use,proto3" json:"use,omitempty"`
+	state         protoimpl.MessageState        `protogen:"open.v1"`
+	Name          string                        `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Filters       []*v1alpha1.LabelFilter       `protobuf:"bytes,2,rep,name=filters,proto3" json:"filters,omitempty"`
+	Compatibility *v1alpha1.CompatibilityMatrix `protobuf:"bytes,3,opt,name=compatibility,proto3" json:"compatibility,omitempty"`
+	Config        *v1alpha1.CollectorConfig     `protobuf:"bytes,4,opt,name=config,proto3" json:"config,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -78,34 +77,27 @@ func (x *Route) GetFilters() []*v1alpha1.LabelFilter {
 	return nil
 }
 
-func (x *Route) GetConfigRef() string {
+func (x *Route) GetCompatibility() *v1alpha1.CompatibilityMatrix {
 	if x != nil {
-		return x.ConfigRef
-	}
-	return ""
-}
-
-func (x *Route) GetRoutes() []*Route {
-	if x != nil {
-		return x.Routes
+		return x.Compatibility
 	}
 	return nil
 }
 
-func (x *Route) GetUse() string {
+func (x *Route) GetConfig() *v1alpha1.CollectorConfig {
 	if x != nil {
-		return x.Use
+		return x.Config
 	}
-	return ""
+	return nil
 }
 
 type Router struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Root          *Route                 `protobuf:"bytes,1,opt,name=root,proto3" json:"root,omitempty"`
-	Defs          []*Route               `protobuf:"bytes,2,rep,name=defs,proto3" json:"defs,omitempty"`
-	ConfigRef     string                 `protobuf:"bytes,3,opt,name=config_ref,json=configRef,proto3" json:"config_ref,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState        `protogen:"open.v1"`
+	Matchers             []*Route                      `protobuf:"bytes,1,rep,name=matchers,proto3" json:"matchers,omitempty"`
+	DefaultCompatibility *v1alpha1.CompatibilityMatrix `protobuf:"bytes,2,opt,name=default_compatibility,json=defaultCompatibility,proto3" json:"default_compatibility,omitempty"`
+	DefaultConfig        *v1alpha1.CollectorConfig     `protobuf:"bytes,3,opt,name=default_config,json=defaultConfig,proto3" json:"default_config,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *Router) Reset() {
@@ -138,44 +130,41 @@ func (*Router) Descriptor() ([]byte, []int) {
 	return file_pkg_api_route_v1alpha1_route_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *Router) GetRoot() *Route {
+func (x *Router) GetMatchers() []*Route {
 	if x != nil {
-		return x.Root
+		return x.Matchers
 	}
 	return nil
 }
 
-func (x *Router) GetDefs() []*Route {
+func (x *Router) GetDefaultCompatibility() *v1alpha1.CompatibilityMatrix {
 	if x != nil {
-		return x.Defs
+		return x.DefaultCompatibility
 	}
 	return nil
 }
 
-func (x *Router) GetConfigRef() string {
+func (x *Router) GetDefaultConfig() *v1alpha1.CollectorConfig {
 	if x != nil {
-		return x.ConfigRef
+		return x.DefaultConfig
 	}
-	return ""
+	return nil
 }
 
 var File_pkg_api_route_v1alpha1_route_proto protoreflect.FileDescriptor
 
 const file_pkg_api_route_v1alpha1_route_proto_rawDesc = "" +
 	"\n" +
-	"\"pkg/api/route/v1alpha1/route.proto\x12\x0eroute.v1alpha1\x1a$pkg/api/common/v1alpha1/common.proto\x1a\x1bbuf/validate/validate.proto\"\xc5\x01\n" +
+	"\"pkg/api/route/v1alpha1/route.proto\x12\x0eroute.v1alpha1\x1a$pkg/api/common/v1alpha1/common.proto\x1a\x1bbuf/validate/validate.proto\"\xec\x01\n" +
 	"\x05Route\x12\x1b\n" +
-	"\x04name\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x04name\x126\n" +
-	"\afilters\x18\x02 \x03(\v2\x1c.common.v1alpha1.LabelFilterR\afilters\x12&\n" +
-	"\n" +
-	"config_ref\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\tconfigRef\x12-\n" +
-	"\x06routes\x18\x04 \x03(\v2\x15.route.v1alpha1.RouteR\x06routes\x12\x10\n" +
-	"\x03use\x18\x05 \x01(\tR\x03use\"}\n" +
-	"\x06Router\x12)\n" +
-	"\x04root\x18\x01 \x01(\v2\x15.route.v1alpha1.RouteR\x04root\x12)\n" +
-	"\x04defs\x18\x02 \x03(\v2\x15.route.v1alpha1.RouteR\x04defs\x12\x1d\n" +
-	"\n" +
-	"config_ref\x18\x03 \x01(\tR\tconfigRefB7Z5github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1b\x06proto3"
+	"\x04name\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x04name\x12@\n" +
+	"\afilters\x18\x02 \x03(\v2\x1c.common.v1alpha1.LabelFilterB\b\xbaH\x05\x92\x01\x02\b\x01R\afilters\x12J\n" +
+	"\rcompatibility\x18\x03 \x01(\v2$.common.v1alpha1.CompatibilityMatrixR\rcompatibility\x128\n" +
+	"\x06config\x18\x04 \x01(\v2 .common.v1alpha1.CollectorConfigR\x06config\"\xdf\x01\n" +
+	"\x06Router\x121\n" +
+	"\bmatchers\x18\x01 \x03(\v2\x15.route.v1alpha1.RouteR\bmatchers\x12Y\n" +
+	"\x15default_compatibility\x18\x02 \x01(\v2$.common.v1alpha1.CompatibilityMatrixR\x14defaultCompatibility\x12G\n" +
+	"\x0edefault_config\x18\x03 \x01(\v2 .common.v1alpha1.CollectorConfigR\rdefaultConfigB7Z5github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1b\x06proto3"
 
 var (
 	file_pkg_api_route_v1alpha1_route_proto_rawDescOnce sync.Once
@@ -191,20 +180,24 @@ func file_pkg_api_route_v1alpha1_route_proto_rawDescGZIP() []byte {
 
 var file_pkg_api_route_v1alpha1_route_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_pkg_api_route_v1alpha1_route_proto_goTypes = []any{
-	(*Route)(nil),                // 0: route.v1alpha1.Route
-	(*Router)(nil),               // 1: route.v1alpha1.Router
-	(*v1alpha1.LabelFilter)(nil), // 2: common.v1alpha1.LabelFilter
+	(*Route)(nil),                        // 0: route.v1alpha1.Route
+	(*Router)(nil),                       // 1: route.v1alpha1.Router
+	(*v1alpha1.LabelFilter)(nil),         // 2: common.v1alpha1.LabelFilter
+	(*v1alpha1.CompatibilityMatrix)(nil), // 3: common.v1alpha1.CompatibilityMatrix
+	(*v1alpha1.CollectorConfig)(nil),     // 4: common.v1alpha1.CollectorConfig
 }
 var file_pkg_api_route_v1alpha1_route_proto_depIdxs = []int32{
 	2, // 0: route.v1alpha1.Route.filters:type_name -> common.v1alpha1.LabelFilter
-	0, // 1: route.v1alpha1.Route.routes:type_name -> route.v1alpha1.Route
-	0, // 2: route.v1alpha1.Router.root:type_name -> route.v1alpha1.Route
-	0, // 3: route.v1alpha1.Router.defs:type_name -> route.v1alpha1.Route
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	3, // 1: route.v1alpha1.Route.compatibility:type_name -> common.v1alpha1.CompatibilityMatrix
+	4, // 2: route.v1alpha1.Route.config:type_name -> common.v1alpha1.CollectorConfig
+	0, // 3: route.v1alpha1.Router.matchers:type_name -> route.v1alpha1.Route
+	3, // 4: route.v1alpha1.Router.default_compatibility:type_name -> common.v1alpha1.CompatibilityMatrix
+	4, // 5: route.v1alpha1.Router.default_config:type_name -> common.v1alpha1.CollectorConfig
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_pkg_api_route_v1alpha1_route_proto_init() }

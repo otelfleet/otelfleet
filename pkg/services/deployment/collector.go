@@ -12,12 +12,9 @@ import (
 
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1/v1alpha1connect"
-	routev1alpha1 "github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
-	"github.com/otelfleet/otelfleet/pkg/router"
 	otelfleetsvc "github.com/otelfleet/otelfleet/pkg/services"
-	"github.com/otelfleet/otelfleet/pkg/util"
 )
 
 type Server struct {
@@ -164,72 +161,4 @@ func (a *Server) CollectorHistory(ctx context.Context, req *connect.Request[v1al
 	return connect.NewResponse(&v1alpha1.GetCollectorHistoryResponse{
 		EffectiveConfig: configs,
 	}), nil
-}
-
-func (a *Server) ValidateRouter(_ context.Context, req *connect.Request[v1alpha1.ValidateRouterRequest]) (*connect.Response[v1alpha1.ValidateRouterResponse], error) {
-	_, err := router.NewMatcher(req.Msg.GetRouter())
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid router : %w", err))
-	}
-	return connect.NewResponse(&v1alpha1.ValidateRouterResponse{}), nil
-}
-
-func (a *Server) PreviewRouter(ctx context.Context, req *connect.Request[v1alpha1.PreviewRouterRequest]) (*connect.Response[v1alpha1.PreviewRouterResponse], error) {
-	incoming, err := a.incomingAssignment(ctx, req.Msg.GetRouter())
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&v1alpha1.PreviewRouterResponse{
-		Old: &v1alpha1.RouterConfigAssignment{
-			// TODO :
-			CollectorsToConfigRef: nil,
-		},
-		New: &v1alpha1.RouterConfigAssignment{
-			CollectorsToConfigRef: incoming,
-		},
-	}), nil
-}
-
-func (a *Server) MatchRouter(ctx context.Context, req *connect.Request[v1alpha1.MatchRouterRequest]) (*connect.Response[v1alpha1.MatchRouterResponse], error) {
-	matcher, err := router.NewMatcher(req.Msg.GetRouter())
-	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("expected a valid router : %w", err))
-	}
-
-	res := matcher.Match(ctx, router.CollectorLabels{
-		Identifying:    req.Msg.GetIdentifyingLabels(),
-		NonIdentifying: req.Msg.GetNonIdentifyingLabels(),
-		Otelfleet:      req.Msg.GetOtelfleetLabels(),
-	}.AsLabels())
-
-	return connect.NewResponse(&v1alpha1.MatchRouterResponse{
-		RoutePath:      res.Path,
-		RouteIndexPath: res.IndexPath,
-		ConfigRef:      res.ConfigRef,
-		Matched:        res.Matched,
-	}), nil
-}
-
-func (a *Server) incomingAssignment(ctx context.Context, req *routev1alpha1.Router) (map[string]string, error) {
-	matcher, err := router.NewMatcher(req)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("expected a valid router : %w", err))
-	}
-	insts, err := a.mgr.List(ctx)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
-	ret := map[string]string{}
-
-	for _, inst := range insts {
-		desc, err := inst.GetDescription(ctx)
-		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
-		}
-		l := util.CollectorDescriptionToLabels(desc)
-		configRef := matcher.Match(ctx, l.AsLabels()).ConfigRef
-		ret[desc.GetId()] = configRef
-	}
-	return ret, nil
 }

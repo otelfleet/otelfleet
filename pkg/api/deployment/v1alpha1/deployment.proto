@@ -3,8 +3,6 @@ package deployment.v1alpha1;
 
 import "google/protobuf/empty.proto";
 import "google/protobuf/timestamp.proto";
-import "pkg/api/resources/v1alpha1/resources.proto";
-import "pkg/api/route/v1alpha1/route.proto";
 
 option go_package = "github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1";
 
@@ -15,53 +13,7 @@ service CollectorService {
   rpc CollectorHistory(GetCollectorHistoryRequest) returns (GetCollectorHistoryResponse);
   rpc Status(GetCollectorStatusRequest) returns (GetCollectorStatusResponse);
   rpc DeleteCollector(DeleteCollectorRequest) returns (google.protobuf.Empty);
-
-  rpc ValidateRouter(ValidateRouterRequest) returns (ValidateRouterResponse);
-  // TODO : this only shows assigned configs, but we probably want to show which nodes 
-  // collectors get assigned to.
-  rpc PreviewRouter(PreviewRouterRequest) returns (PreviewRouterResponse);
-  rpc MatchRouter(MatchRouterRequest) returns (MatchRouterResponse);
 }
-
-message ValidateRouterRequest {
-  route.v1alpha1.Router router = 1;
-}
-
-message ValidateRouterResponse {
-  // TODO : maybe return a diff here?
-}
-
-message PreviewRouterRequest {
-    route.v1alpha1.Router router = 1;
-}
-
-message PreviewRouterResponse {
-  RouterConfigAssignment old = 1;
-  RouterConfigAssignment new = 2;
-}
-
-message RouterConfigAssignment {
-  map<string, string> collectorsToConfigRef = 1;
-}
-
-message MatchRouterRequest {
-  route.v1alpha1.Router router = 1;
-  map<string, string> identifying_labels = 2;
-  map<string, string> non_identifying_labels = 3;
-  map<string, string> otelfleet_labels = 4;
-}
-
-message MatchRouterResponse {
-  // Names of the routes traversed, from the root to the matched route.
-  repeated string route_path = 1;
-  // Index of each traversed route in its parent's routes, from the root down.
-  repeated uint32 route_index_path = 2;
-  string config_ref = 3;
-  // False when no route matched and config_ref is the router default.
-  bool matched = 4;
-}
-
-
 
 message GetCollectorHistoryRequest {
   string collector_id = 1;

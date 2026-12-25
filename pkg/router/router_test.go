@@ -1,7 +1,8 @@
 package router_test
 
 import (
-	"regexp"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,80 +11,15 @@ import (
 	commonv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/common/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/router"
+	"github.com/otelfleet/otelfleet/pkg/services/otelconfig"
 )
 
-func TestRouter_Empty(t *testing.T) {
-	pb := &v1alpha1.Router{
-		Root:      nil,
-		Defs:      []*v1alpha1.Route{},
-		ConfigRef: "foo",
-	}
-
-	matcher, err := router.NewMatcher(pb)
-	assert.NoError(t, err)
-	assert.NotNil(t, matcher)
-}
-
-func TestRouter_Matching(t *testing.T) {
-	pb := &v1alpha1.Router{
-		ConfigRef: "default_foo",
-		Root: &v1alpha1.Route{
-			Name: "matcher",
-			Filters: []*commonv1alpha1.LabelFilter{
-				{
-					Filters: []*commonv1alpha1.KeyPairFilter{
-						{
-							MatchType: commonv1alpha1.MatchType_MATCH_TYPE_EQ,
-							Label: &commonv1alpha1.Label{
-								Key:   "foo",
-								Value: "bar",
-							},
-						},
-					},
-				},
-			},
-			ConfigRef: "nested_foo",
-		},
-	}
-
-	type testcase struct {
-		name    string
-		labels  map[string]string
-		wantRef string
-	}
-
-	tcs := []testcase{
-		{
-			name:    "no matchers",
-			labels:  map[string]string{},
-			wantRef: "default_foo",
-		},
-		{
-			name:    "label matches",
-			labels:  map[string]string{"foo": "bar"},
-			wantRef: "nested_foo",
-		},
-		{
-			name:    "right key wrong value",
-			labels:  map[string]string{"foo": "baz"},
-			wantRef: "default_foo",
-		},
-		{
-			name:    "unrelated labels present",
-			labels:  map[string]string{"other": "bar"},
-			wantRef: "default_foo",
-		},
-	}
-
-	m, err := router.NewMatcher(pb)
-	require.NoError(t, err)
-
-	for _, tc := range tcs {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.wantRef, m.Match(t.Context(), tc.labels).ConfigRef)
-		})
-	}
-}
+const (
+	eq  = commonv1alpha1.MatchType_MATCH_TYPE_EQ
+	neq = commonv1alpha1.MatchType_MATCH_TYPE_NEQ
+	re  = commonv1alpha1.MatchType_MATCH_TYPE_RE
+	nre = commonv1alpha1.MatchType_MATCH_TYPE_NRE
+)
 
 func filter(mt commonv1alpha1.MatchType, key, value string) *commonv1alpha1.LabelFilter {
 	return &commonv1alpha1.LabelFilter{
@@ -96,374 +32,181 @@ func filter(mt commonv1alpha1.MatchType, key, value string) *commonv1alpha1.Labe
 	}
 }
 
-func TestRouter_MatchingTree(t *testing.T) {
-	const (
-		eq  = commonv1alpha1.MatchType_MATCH_TYPE_EQ
-		neq = commonv1alpha1.MatchType_MATCH_TYPE_NEQ
-		re  = commonv1alpha1.MatchType_MATCH_TYPE_RE
-	)
-
-	pb := &v1alpha1.Router{
-		ConfigRef: "default_cfg",
-		Defs: []*v1alpha1.Route{
-			{
-				Name:      "shared",
-				Filters:   []*commonv1alpha1.LabelFilter{filter(eq, "k6", "v6")},
-				ConfigRef: "shared_cfg",
-				Routes: []*v1alpha1.Route{
-					{
-						Name:      "shared_child",
-						Filters:   []*commonv1alpha1.LabelFilter{filter(eq, "k6", "v7")},
-						ConfigRef: "shared_child_cfg",
-					},
-				},
-			},
-		},
-		Root: &v1alpha1.Route{
-			Name:      "root",
-			Filters:   []*commonv1alpha1.LabelFilter{filter(eq, "k1", "v1")},
-			ConfigRef: "root_cfg",
-			Routes: []*v1alpha1.Route{
-				{
-					Name:      "regex",
-					Filters:   []*commonv1alpha1.LabelFilter{filter(re, "k2", `^v2-\d+$`)},
-					ConfigRef: "regex_cfg",
-				},
-				{
-					Name: "conjunction",
-					Filters: []*commonv1alpha1.LabelFilter{
-						filter(eq, "k3", "v3"),
-						filter(eq, "k4", "v4"),
-					},
-					ConfigRef: "conjunction_cfg",
-				},
-				{
-					Name:      "no_config_ref",
-					Filters:   []*commonv1alpha1.LabelFilter{filter(eq, "k5", "v5")},
-					ConfigRef: "",
-				},
-				{
-					Name: "from_def",
-					Use:  "shared",
-				},
-				{
-					Name:      "negated",
-					Filters:   []*commonv1alpha1.LabelFilter{filter(neq, "k7", "v8")},
-					ConfigRef: "negated_cfg",
-				},
-			},
-		},
+func config(content string) *commonv1alpha1.CollectorConfig {
+	return &commonv1alpha1.CollectorConfig{
+		ContentType: "text/yaml",
+		Content:     []byte(content),
 	}
+}
 
-	m, err := router.NewMatcher(pb)
+func route(name string, filters ...*commonv1alpha1.LabelFilter) *v1alpha1.Route {
+	return &v1alpha1.Route{
+		Name:    name,
+		Filters: filters,
+		Config:  config("receivers: {" + name + ": }"),
+	}
+}
+
+func receivers(res router.MatchResult) []string {
+	return slices.Collect(maps.Keys(res.Config.Or(otelconfig.Partial{}).Receivers))
+}
+
+func TestRouter_Match(t *testing.T) {
+	m, err := router.NewMatcher(&v1alpha1.Router{
+		DefaultConfig: config("receivers: {default: }"),
+		Matchers: []*v1alpha1.Route{
+			route("eq", filter(eq, "k1", "v1")),
+			route("neq", filter(neq, "k2", "v2")),
+			route("re", filter(re, "k3", `^v3-\d+$`)),
+			route("nre", filter(nre, "k4", `^v4-\d+$`)),
+			route("and", filter(eq, "k5", "v5"), filter(eq, "k6", "v6")),
+		},
+	})
 	require.NoError(t, err)
 
-	type testcase struct {
-		name    string
-		labels  map[string]string
-		wantRef string
+	for _, tc := range []struct {
+		name   string
+		labels map[string]string
+		want   []string
+	}{
+		{
+			name:   "no labels",
+			labels: map[string]string{},
+		},
+		{
+			name:   "eq",
+			labels: map[string]string{"k1": "v1"},
+			want:   []string{"eq"},
+		},
+		{
+			name:   "eq with another value",
+			labels: map[string]string{"k1": "other"},
+		},
+		{
+			name:   "neq",
+			labels: map[string]string{"k2": "other"},
+			want:   []string{"neq"},
+		},
+		{
+			name:   "neq with an equal value",
+			labels: map[string]string{"k2": "v2"},
+		},
+		{
+			name:   "re",
+			labels: map[string]string{"k3": "v3-01"},
+			want:   []string{"re"},
+		},
+		{
+			name:   "re anchored",
+			labels: map[string]string{"k3": "xx-v3-01"},
+		},
+		{
+			name:   "nre",
+			labels: map[string]string{"k4": "other"},
+			want:   []string{"nre"},
+		},
+		{
+			name:   "nre with a matching value",
+			labels: map[string]string{"k4": "v4-01"},
+		},
+		{
+			name:   "filters on one route are ANDed",
+			labels: map[string]string{"k5": "v5", "k6": "v6"},
+			want:   []string{"and"},
+		},
+		{
+			name:   "one of two filters",
+			labels: map[string]string{"k5": "v5"},
+		},
+		{
+			name:   "every matching route applies",
+			labels: map[string]string{"k3": "v3-01", "k1": "v1"},
+			want:   []string{"eq", "re"},
+		},
+	} {
+		res := m.Match(t.Context(), tc.labels)
+		assert.Equal(t, tc.want, res.Matched, tc.name)
+		assert.ElementsMatch(t, append([]string{"default"}, tc.want...), receivers(res), tc.name)
 	}
+}
 
-	// The last child matches k7 != v8, so cases that should not reach it carry k7=v8.
-	tcs := []testcase{
-		{
-			name:    "deepest match wins over the root",
-			labels:  map[string]string{"k1": "v1", "k2": "v2-01", "k7": "v8"},
-			wantRef: "regex_cfg",
-		},
-		{
-			name:    "root matches when no child does",
-			labels:  map[string]string{"k1": "v1", "k7": "v8"},
-			wantRef: "root_cfg",
-		},
-		{
-			name:    "regex child",
-			labels:  map[string]string{"k2": "v2-01", "k7": "v8"},
-			wantRef: "regex_cfg",
-		},
-		{
-			name:    "regex child anchored, no partial match",
-			labels:  map[string]string{"k2": "xx-v2-01-yy", "k7": "v8"},
-			wantRef: "default_cfg",
-		},
-		{
-			name:    "filters on one route are ANDed",
-			labels:  map[string]string{"k3": "v3", "k7": "v8", "k4": "v4"},
-			wantRef: "conjunction_cfg",
-		},
-		{
-			name:    "one half of the conjunction is not enough",
-			labels:  map[string]string{"k3": "v3", "k7": "v8"},
-			wantRef: "default_cfg",
-		},
-		{
-			name:    "matching route with no config_ref does not fall back to the default",
-			labels:  map[string]string{"k5": "v5", "k7": "v8"},
-			wantRef: "",
-		},
-		{
-			name:    "route expanded from a def",
-			labels:  map[string]string{"k6": "v6", "k7": "v8"},
-			wantRef: "shared_cfg",
-		},
-		{
-			name:    "child of a route expanded from a def",
-			labels:  map[string]string{"k6": "v7", "k7": "v8"},
-			wantRef: "shared_child_cfg",
-		},
-		{
-			name:    "negated match, key present with another value",
-			labels:  map[string]string{"k7": "v9"},
-			wantRef: "negated_cfg",
-		},
-		{
-			name:    "negated match, key equal",
-			labels:  map[string]string{"k7": "v8"},
-			wantRef: "default_cfg",
-		},
-		{
-			name:    "negated match, key absent",
-			labels:  map[string]string{},
-			wantRef: "default_cfg",
-		},
-	}
+func TestRouter_Config(t *testing.T) {
+	labels := map[string]string{"foo": "bar"}
 
-	for _, tc := range tcs {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.wantRef, m.Match(t.Context(), tc.labels).ConfigRef)
+	t.Run("default keeps its name on collision", func(t *testing.T) {
+		m, err := router.NewMatcher(&v1alpha1.Router{
+			DefaultConfig: config("receivers: {foo: {v: 1}}"),
+			Matchers: []*v1alpha1.Route{
+				{
+					Name:    "bar",
+					Filters: []*commonv1alpha1.LabelFilter{filter(eq, "foo", "bar")},
+					Config:  config("receivers: {foo: {v: 2}}"),
+				},
+			},
 		})
-	}
+		require.NoError(t, err)
+
+		res := m.Match(t.Context(), labels)
+		assert.Len(t, res.Config.Or(otelconfig.Partial{}).Receivers, 2)
+		assert.Equal(t, map[string]any{"v": 1}, res.Config.Or(otelconfig.Partial{}).Receivers["foo"])
+	})
+
+	t.Run("no default", func(t *testing.T) {
+		m, err := router.NewMatcher(&v1alpha1.Router{
+			Matchers: []*v1alpha1.Route{route("foo", filter(eq, "foo", "bar"))},
+		})
+		require.NoError(t, err)
+
+		assert.ElementsMatch(t, []string{"foo"}, receivers(m.Match(t.Context(), labels)))
+		assert.False(t, m.Match(t.Context(), nil).Config.IsSet)
+	})
+
+	t.Run("matched route without a config", func(t *testing.T) {
+		m, err := router.NewMatcher(&v1alpha1.Router{
+			Matchers: []*v1alpha1.Route{
+				{
+					Name:    "foo",
+					Filters: []*commonv1alpha1.LabelFilter{filter(eq, "foo", "bar")},
+				},
+			},
+		})
+		require.NoError(t, err)
+
+		res := m.Match(t.Context(), labels)
+		assert.Equal(t, []string{"foo"}, res.Matched)
+		assert.False(t, res.Config.IsSet)
+	})
+
+	t.Run("noop", func(t *testing.T) {
+		assert.Equal(t, router.MatchResult{}, router.NewNoopMatcher().Match(t.Context(), labels))
+	})
 }
 
 func TestRouter_Invalid(t *testing.T) {
-	t.Run("invalid regex", func(t *testing.T) {
-		_, err := regexp.Compile("[invalid")
-		assert.Error(t, err)
-
-		pb := &v1alpha1.Router{
-			ConfigRef: "default",
-			Root: &v1alpha1.Route{
-				Name: "foo",
-				Filters: []*commonv1alpha1.LabelFilter{
-					{
-						Filters: []*commonv1alpha1.KeyPairFilter{
-							{
-								MatchType: commonv1alpha1.MatchType_MATCH_TYPE_RE,
-								Label: &commonv1alpha1.Label{
-									Key:   "foo",
-									Value: "[invalid",
-								},
-							},
-						},
-					},
-				},
-			},
-		}
-
-		_, err = router.NewMatcher(pb)
-		assert.Error(t, err)
-	})
-
-	t.Run("cyclic", func(t *testing.T) {
-		pb := &v1alpha1.Router{
-			ConfigRef: "default",
-			Defs: []*v1alpha1.Route{
-				{
-					Name: "goto_bar",
-					Routes: []*v1alpha1.Route{
-						{
-							Name: "bar",
-							Use:  "goto_foo",
-						},
-					},
-				},
-				{
-					Name: "bar",
-					Routes: []*v1alpha1.Route{
-						{
-							Name: "asd",
-							Use:  "goto_foo",
-						},
-					},
-				},
-
-				{
-					Name: "goto_foo",
-					Routes: []*v1alpha1.Route{
-						{
-							Name: "todo",
-							Use:  "goto_bar",
-						},
-					},
-				},
-			},
-
-			Root: &v1alpha1.Route{
-				Name: "root",
-				Use:  "goto_bar",
-			},
-		}
-
-		_, err := router.NewMatcher(pb)
-		assert.Error(t, err)
-	})
-
-	t.Run("cyclic with distinct referrer names", func(t *testing.T) {
-		pb := &v1alpha1.Router{
-			ConfigRef: "default",
-			Defs: []*v1alpha1.Route{
-				{
-					Name:   "a",
-					Routes: []*v1alpha1.Route{{Name: "n1", Use: "b"}},
-				},
-				{
-					Name:   "b",
-					Routes: []*v1alpha1.Route{{Name: "n2", Use: "c"}},
-				},
-				{
-					Name:   "c",
-					Routes: []*v1alpha1.Route{{Name: "n3", Use: "a"}},
-				},
-			},
-			Root: &v1alpha1.Route{Name: "root", Use: "a"},
-		}
-
-		_, err := router.NewMatcher(pb)
-		assert.Error(t, err)
-	})
-}
-
-func TestRouter_Acyclic(t *testing.T) {
-	t.Run("same def used by two siblings", func(t *testing.T) {
-		pb := &v1alpha1.Router{
-			ConfigRef: "default",
-			Defs: []*v1alpha1.Route{
-				{
-					Name:      "common",
-					ConfigRef: "common_cfg",
-					Routes:    []*v1alpha1.Route{{Name: "leaf", ConfigRef: "leaf_cfg"}},
-				},
-			},
-			Root: &v1alpha1.Route{
-				Name: "root",
-				Routes: []*v1alpha1.Route{
-					{Name: "left", Use: "common"},
-					{Name: "right", Use: "common"},
-				},
-			},
-		}
-
-		_, err := router.NewMatcher(pb)
-		assert.NoError(t, err)
-	})
-
-	t.Run("repeated names in disjoint subtrees", func(t *testing.T) {
-		pb := &v1alpha1.Router{
-			ConfigRef: "default",
-			Root: &v1alpha1.Route{
-				Name: "root",
-				Routes: []*v1alpha1.Route{
-					{Name: "a", Routes: []*v1alpha1.Route{{Name: "prod", ConfigRef: "p1"}}},
-					{Name: "b", Routes: []*v1alpha1.Route{{Name: "prod", ConfigRef: "p2"}}},
-				},
-			},
-		}
-
-		_, err := router.NewMatcher(pb)
-		assert.NoError(t, err)
-	})
-
-	t.Run("unnamed routes", func(t *testing.T) {
-		pb := &v1alpha1.Router{
-			ConfigRef: "default",
-			Root: &v1alpha1.Route{
-				Name: "root",
-				Routes: []*v1alpha1.Route{
-					{ConfigRef: "a"},
-					{ConfigRef: "b"},
-				},
-			},
-		}
-
-		_, err := router.NewMatcher(pb)
-		assert.NoError(t, err)
-	})
-}
-
-func TestRouter_MatchResult(t *testing.T) {
-	pb := &v1alpha1.Router{
-		ConfigRef: "default",
-		Root: &v1alpha1.Route{
-			Name:      "root",
-			ConfigRef: "root_cfg",
-			Filters: []*commonv1alpha1.LabelFilter{
-				{
-					Filters: []*commonv1alpha1.KeyPairFilter{
-						{
-							MatchType: commonv1alpha1.MatchType_MATCH_TYPE_EQ,
-							Label:     &commonv1alpha1.Label{Key: "env", Value: "prod"},
-						},
-					},
-				},
-			},
-			Routes: []*v1alpha1.Route{
-				{
-					Name:      "other",
-					ConfigRef: "other_cfg",
-					Filters: []*commonv1alpha1.LabelFilter{
-						{
-							Filters: []*commonv1alpha1.KeyPairFilter{
-								{
-									MatchType: commonv1alpha1.MatchType_MATCH_TYPE_EQ,
-									Label:     &commonv1alpha1.Label{Key: "env", Value: "other"},
-								},
-							},
-						},
-					},
-				},
-				{
-					Name:      "eu",
-					ConfigRef: "eu_cfg",
-					Filters: []*commonv1alpha1.LabelFilter{
-						{
-							Filters: []*commonv1alpha1.KeyPairFilter{
-								{
-									MatchType: commonv1alpha1.MatchType_MATCH_TYPE_EQ,
-									Label:     &commonv1alpha1.Label{Key: "host.name", Value: "eu-1"},
-								},
-							},
-						},
-					},
-				},
+	for _, tc := range []struct {
+		name string
+		pb   *v1alpha1.Router
+	}{
+		{
+			name: "regex",
+			pb: &v1alpha1.Router{
+				Matchers: []*v1alpha1.Route{route("foo", filter(re, "foo", "[invalid"))},
 			},
 		},
+		{
+			name: "default config",
+			pb:   &v1alpha1.Router{DefaultConfig: config("receivers: {foo-bar: }")},
+		},
+		{
+			name: "route config",
+			pb: &v1alpha1.Router{
+				Matchers: []*v1alpha1.Route{{Name: "foo", Config: config("receivers: [")}},
+			},
+		},
+	} {
+		_, err := router.NewMatcher(tc.pb)
+		assert.Error(t, err, tc.name)
 	}
-
-	m, err := router.NewMatcher(pb)
-	require.NoError(t, err)
-
-	t.Run("nested route", func(t *testing.T) {
-		res := m.Match(t.Context(), map[string]string{"host.name": "eu-1"})
-		assert.True(t, res.Matched)
-		assert.Equal(t, "eu_cfg", res.ConfigRef)
-		assert.Equal(t, []string{"root", "eu"}, res.Path)
-		assert.Equal(t, []uint32{1}, res.IndexPath)
-	})
-
-	t.Run("root route", func(t *testing.T) {
-		res := m.Match(t.Context(), map[string]string{"env": "prod"})
-		assert.True(t, res.Matched)
-		assert.Equal(t, "root_cfg", res.ConfigRef)
-		assert.Equal(t, []string{"root"}, res.Path)
-		assert.Empty(t, res.IndexPath)
-	})
-
-	t.Run("no match falls back to the default", func(t *testing.T) {
-		res := m.Match(t.Context(), map[string]string{})
-		assert.False(t, res.Matched)
-		assert.Equal(t, "default", res.ConfigRef)
-		assert.Empty(t, res.Path)
-	})
 }
 
 func TestCollectorLabels_AsLabels(t *testing.T) {

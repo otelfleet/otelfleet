@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/samber/lo"
-	"google.golang.org/protobuf/proto"
-
+	commonv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/common/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/services/otelconfig"
+	"github.com/otelfleet/otelfleet/pkg/util/nullable"
 )
 
 type CollectorLabels struct {
@@ -28,152 +28,105 @@ func (c CollectorLabels) AsLabels() map[string]string {
 }
 
 type MatchResult struct {
-	ConfigRef string
-	// Names of the routes traversed, from the root to the matched route.
-	Path []string
-	// Index of each traversed route in its parent's routes, from the root down.
-	IndexPath []uint32
-	Matched   bool
+	// Config is nil when neither the default nor any matched route has a config.
+	Config nullable.Value[otelconfig.Partial]
+	// Matched holds the names of the matched routes, in router order.
+	Matched []string
 }
 
 type Matcher interface {
 	Match(ctx context.Context, labels map[string]string) MatchResult
 }
 
-func NewMatcher(pb *v1alpha1.Router) (Matcher, error) {
-	return convert(pb)
-}
-
-type noopMatcher struct{}
-
-func (noopMatcher) Match(context.Context, map[string]string) MatchResult {
-	return MatchResult{}
-}
-
 // NewNoopMatcher returns a Matcher that never matches and has no default config.
 func NewNoopMatcher() Matcher {
-	return noopMatcher{}
+	return matcher{}
 }
 
-func convert(pb *v1alpha1.Router) (matcher, error) {
-	defs := pb.GetDefs()
-	defsMap := lo.Associate(defs, func(r *v1alpha1.Route) (string, *v1alpha1.Route) {
-		return r.GetName(), r
-	})
-	if len(defs) != len(defsMap) {
-		return matcher{}, fmt.Errorf("duplicate defs in Router")
-	}
+type matcher struct {
+	defaultConfig *otelconfig.Partial
+	routes        []route
+}
 
-	m := matcher{defaultConfigRef: pb.GetConfigRef()}
-	if pb.GetRoot() == nil {
-		return m, nil
-	}
+type route struct {
+	name     string
+	matchers []compiledMatcher
+	config   *otelconfig.Partial
+}
 
-	root, err := convertNode(pb.GetRoot(), defsMap, map[string]struct{}{})
+func NewMatcher(pb *v1alpha1.Router) (Matcher, error) {
+	defaultConfig, err := parseConfig(pb.GetDefaultConfig())
 	if err != nil {
-		return matcher{}, err
+		return nil, fmt.Errorf("default config: %w", err)
 	}
-	m.root = &root
+	m := matcher{
+		defaultConfig: defaultConfig,
+		routes:        make([]route, len(pb.GetMatchers())),
+	}
+	for i, r := range pb.GetMatchers() {
+		m.routes[i], err = newRoute(r)
+		if err != nil {
+			return nil, fmt.Errorf("route %q: %w", r.GetName(), err)
+		}
+	}
 	return m, nil
 }
 
-func convertNode(route *v1alpha1.Route, defs map[string]*v1alpha1.Route, activePath map[string]struct{}) (node, error) {
-	toConvert := route
-	if useRef := route.GetUse(); useRef != "" {
-		actualRoute, ok := defs[useRef]
-		if !ok {
-			return node{}, fmt.Errorf("route %s references a def that doesn't exist %s", route.GetName(), useRef)
-		}
-		if _, cycle := activePath[useRef]; cycle {
-			return node{}, fmt.Errorf("route %s: cyclic reference to def %s", route.GetName(), useRef)
-		}
-		activePath[useRef] = struct{}{}
-		defer delete(activePath, useRef)
-
-		toConvert = proto.Clone(actualRoute).(*v1alpha1.Route)
-		toConvert.Name = route.Name
-	}
-
-	curNode, err := convertRaw(toConvert)
+func newRoute(pb *v1alpha1.Route) (route, error) {
+	config, err := parseConfig(pb.GetConfig())
 	if err != nil {
-		return node{}, err
+		return route{}, err
 	}
-	curNode.children = make([]node, len(toConvert.GetRoutes()))
-	for idx, nestedRoute := range toConvert.GetRoutes() {
-		nestedNode, err := convertNode(nestedRoute, defs, activePath)
+	r := route{name: pb.GetName(), config: config}
+	for _, filter := range pb.GetFilters() {
+		matchers, err := compileMatcher(filter)
 		if err != nil {
-			return node{}, err
+			return route{}, err
 		}
-		curNode.children[idx] = nestedNode
+		r.matchers = append(r.matchers, matchers...)
 	}
-
-	return curNode, nil
+	return r, nil
 }
 
-func convertRaw(route *v1alpha1.Route) (node, error) {
-	retMatchers := []compiledMatcher{}
-	for _, routeFilter := range route.GetFilters() {
-		matchers, err := compileMatcher(routeFilter)
-		if err != nil {
-			return node{}, err
+func parseConfig(pb *commonv1alpha1.CollectorConfig) (*otelconfig.Partial, error) {
+	if len(pb.GetContent()) == 0 {
+		return nil, nil
+	}
+	partial, err := otelconfig.ConfigBytesToPartial(pb.GetContent())
+	if err != nil {
+		return nil, err
+	}
+	return &partial, nil
+}
+
+// Match merges the default config with the config of every matching route.
+func (m matcher) Match(ctx context.Context, labels map[string]string) MatchResult {
+	var res MatchResult
+	var configs []otelconfig.Partial
+	if m.defaultConfig != nil {
+		configs = append(configs, *m.defaultConfig)
+	}
+	for _, r := range m.routes {
+		if !r.match(ctx, labels) {
+			continue
 		}
-		retMatchers = append(retMatchers, matchers...)
-	}
-	return node{
-		name:      route.GetName(),
-		matchers:  retMatchers,
-		configRef: route.ConfigRef,
-	}, nil
-}
-
-type node struct {
-	name      string
-	matchers  []compiledMatcher
-	configRef string
-	children  []node
-}
-
-func (n node) Match(ctx context.Context, labels map[string]string) (MatchResult, bool) {
-	for idx, child := range n.children {
-		res, ok := child.Match(ctx, labels)
-		if ok {
-			res.Path = append([]string{n.name}, res.Path...)
-			res.IndexPath = append([]uint32{uint32(idx)}, res.IndexPath...)
-			return res, true
+		res.Matched = append(res.Matched, r.name)
+		if r.config != nil {
+			configs = append(configs, *r.config)
 		}
 	}
-
-	if n.matchSelf(ctx, labels) {
-		return MatchResult{
-			ConfigRef: n.configRef,
-			Path:      []string{n.name},
-			Matched:   true,
-		}, true
+	if len(configs) > 0 {
+		merged := otelconfig.MergePartial(configs...)
+		res.Config = nullable.From(merged)
 	}
-
-	return MatchResult{}, false
+	return res
 }
 
-func (n node) matchSelf(ctx context.Context, labels map[string]string) bool {
-	for _, matcher := range n.matchers {
+func (r route) match(ctx context.Context, labels map[string]string) bool {
+	for _, matcher := range r.matchers {
 		if !matcher.Match(ctx, labels) {
 			return false
 		}
 	}
 	return true
-}
-
-type matcher struct {
-	root             *node
-	defaultConfigRef string
-}
-
-func (m matcher) Match(ctx context.Context, labels map[string]string) MatchResult {
-	if m.root != nil {
-		if res, ok := m.root.Match(ctx, labels); ok {
-			return res
-		}
-	}
-
-	return MatchResult{ConfigRef: m.defaultConfigRef}
 }
