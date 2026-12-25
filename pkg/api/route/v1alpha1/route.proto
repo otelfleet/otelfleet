@@ -10,14 +10,13 @@ import "buf/validate/validate.proto";
 
 message Route {
     string name = 1 [(buf.validate.field).string.min_len = 1];
-    repeated common.v1alpha1.LabelFilter filters = 2;
-    string config_ref = 3 [(buf.validate.field).string.min_len = 1];
-    repeated Route routes = 4;
-    string use = 5;
+    repeated common.v1alpha1.LabelFilter filters = 2 [(buf.validate.field).repeated.min_items = 1];
+    common.v1alpha1.CompatibilityMatrix compatibility = 3;
+    common.v1alpha1.CollectorConfig config = 4;
 }
 
 message Router {
-    Route root = 1;
-    repeated Route defs = 2;
-    string config_ref = 3;
+    repeated Route matchers = 1;
+    common.v1alpha1.CompatibilityMatrix default_compatibility = 2;
+    common.v1alpha1.CollectorConfig default_config = 3;
 }

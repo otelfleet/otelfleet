@@ -21,8 +21,7 @@ import {
     type MantineColorScheme,
 } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks'
-import { GitHubLogoIcon, DashboardIcon, SunIcon, MoonIcon, StackIcon, IdCardIcon, RocketIcon, MixerHorizontalIcon, CubeIcon, ArchiveIcon, FileTextIcon, LockClosedIcon, GearIcon, LayersIcon, BackpackIcon, ActivityLogIcon, ReaderIcon, TextAlignLeftIcon, CheckboxIcon } from '@radix-ui/react-icons';
-import { COMPONENT_ENTITY_TYPES, COLLECTOR_ENTITY_TYPES } from '../resources/entityTypes';
+import { GitHubLogoIcon, DashboardIcon, SunIcon, MoonIcon, IdCardIcon, RocketIcon, GearIcon, LayersIcon, BackpackIcon, ActivityLogIcon, ReaderIcon, TextAlignLeftIcon, CheckboxIcon } from '@radix-ui/react-icons';
 
 const ColorSchemeToggle: FC = () => {
     const { toggleColorScheme } = useColorScheme();
@@ -42,11 +41,8 @@ const ColorSchemeToggle: FC = () => {
 };
 
 const NAV_GROUP_PREFIXES: Record<string, string[]> = {
-    mgmt: ['/tokens', '/rbac', '/registries'],
-    registries: ['/registries'],
-    configs: ['/resources'],
-    components: COMPONENT_ENTITY_TYPES.map((entityType) => `/resources/${entityType.slug}`),
-    collectors: ['/deployments', '/configfilter', '/metrics', '/logs', '/traces', '/validation'],
+    mgmt: ['/tokens'],
+    collectors: ['/deployments', '/metrics', '/logs', '/traces', '/validation'],
 };
 
 function navGroupsContaining(pathname: string): string[] {
@@ -80,6 +76,7 @@ const FleetNav: FC = () => {
                 leftSection={<DashboardIcon />}
                 active={isCurrent('/')}
             />
+            <NavLink component={Link} to="/config" active={isCurrent("/config")} label="Config" leftSection={<LayersIcon />} />
             <NavLink
                 label="Management"
                 leftSection={<GearIcon />}
@@ -87,60 +84,8 @@ const FleetNav: FC = () => {
                 onClick={() => toggleGroup('mgmt')}
             >
                 <NavLink component={Link} to="/tokens" active={isCurrent("/tokens")} label="API tokens" leftSection={<IdCardIcon />} />
-                <NavLink component={Link} to="/rbac" active={isCurrent("/rbac")} label="RBAC" leftSection={<LockClosedIcon />} />
-                <NavLink
-                    label="Registry"
-                    leftSection={<ArchiveIcon />}
-                    opened={isOpened('registries')}
-                    onClick={(event) => {
-                        event.preventDefault();
-                        toggleGroup('registries');
-                    }}
-                >
-                    <NavLink component={Link} to="/registries/config" active={isCurrent("/registries/config")} label="Config registry" leftSection={<FileTextIcon />} />
-                    <NavLink component={Link} to="/registries/binary" active={isCurrent("/registries/binary")} label="Binary registry" leftSection={<CubeIcon />} />
-                </NavLink>
             </NavLink>
 
-            <NavLink
-                label="Configs"
-                leftSection={<LayersIcon />}
-                opened={isOpened('configs')}
-                onClick={() => toggleGroup('configs')}
-            >
-                {COLLECTOR_ENTITY_TYPES.map((entityType) => (
-                    <NavLink
-                        key={entityType.slug}
-                        label={entityType.label}
-                        leftSection={<entityType.icon />}
-                        active={isCurrent(`/resources/${entityType.slug}`)}
-                        renderRoot={(props) => (
-                            <Link to="/resources/$type" params={{ type: entityType.slug }} {...props} />
-                        )}
-                    />
-                ))}
-                <NavLink
-                    label="Components"
-                    leftSection={<StackIcon />}
-                    opened={isOpened('components')}
-                    onClick={(event) => {
-                        event.preventDefault();
-                        toggleGroup('components');
-                    }}
-                >
-                    {COMPONENT_ENTITY_TYPES.map((entityType) => (
-                        <NavLink
-                            key={entityType.slug}
-                            label={entityType.label}
-                            leftSection={<entityType.icon />}
-                            active={isCurrent(`/resources/${entityType.slug}`)}
-                            renderRoot={(props) => (
-                                <Link to="/resources/$type" params={{ type: entityType.slug }} {...props} />
-                            )}
-                        />
-                    ))}
-                </NavLink>
-            </NavLink>
 
             <NavLink
                 label="Collectors"
@@ -149,7 +94,6 @@ const FleetNav: FC = () => {
                 onClick={() => toggleGroup('collectors')}
             >
                 <NavLink component={Link} to="/deployments" active={isCurrent("/deployments")} label="Deployments" leftSection={<RocketIcon />} />
-                <NavLink component={Link} to="/configfilter" active={isCurrent("/configfilter")} label="Config Assignment" leftSection={<MixerHorizontalIcon />} />
                 <NavLink component={Link} to="/metrics" active={isCurrent("/metrics")} label="Metrics" leftSection={<ActivityLogIcon />} />
                 <NavLink component={Link} to="/logs" active={isCurrent("/logs")} label="Logs" leftSection={<ReaderIcon />} />
                 <NavLink component={Link} to="/traces" active={isCurrent("/traces")} label="Traces" leftSection={<TextAlignLeftIcon />} />

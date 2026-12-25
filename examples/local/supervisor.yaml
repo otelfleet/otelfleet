@@ -1,7 +1,7 @@
 server:
-  endpoint: "wss://127.0.0.1:4320/v1/opamp"
+  endpoint: "ws://127.0.0.1:4320/v1/opamp"
   headers:
-    X-Auth: "nice auth"
+    X-Token: "35fc05fe3253.4bc37d66b72a8ecf29d5422b9fcb16bf6c26c1c1ba36c59aa17b"
   tls:
     ca_file: /etc/otel/certs/server-ca.pem
 

@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { LabelFilter } from "../../common/v1alpha1/common_pb";
+import type { CollectorConfig, CompatibilityMatrix, LabelFilter } from "../../common/v1alpha1/common_pb";
 import { file_pkg_api_common_v1alpha1_common } from "../../common/v1alpha1/common_pb";
 import { file_buf_validate_validate } from "../../../../buf/validate/validate_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file pkg/api/route/v1alpha1/route.proto.
  */
 export const file_pkg_api_route_v1alpha1_route: GenFile = /*@__PURE__*/
-  fileDesc("CiJwa2cvYXBpL3JvdXRlL3YxYWxwaGExL3JvdXRlLnByb3RvEg5yb3V0ZS52MWFscGhhMSKeAQoFUm91dGUSFQoEbmFtZRgBIAEoCUIHukgEcgIQARItCgdmaWx0ZXJzGAIgAygLMhwuY29tbW9uLnYxYWxwaGExLkxhYmVsRmlsdGVyEhsKCmNvbmZpZ19yZWYYAyABKAlCB7pIBHICEAESJQoGcm91dGVzGAQgAygLMhUucm91dGUudjFhbHBoYTEuUm91dGUSCwoDdXNlGAUgASgJImYKBlJvdXRlchIjCgRyb290GAEgASgLMhUucm91dGUudjFhbHBoYTEuUm91dGUSIwoEZGVmcxgCIAMoCzIVLnJvdXRlLnYxYWxwaGExLlJvdXRlEhIKCmNvbmZpZ19yZWYYAyABKAlCN1o1Z2l0aHViLmNvbS9vdGVsZmxlZXQvb3RlbGZsZWV0L3BrZy9hcGkvcm91dGUvdjFhbHBoYTFiBnByb3RvMw", [file_pkg_api_common_v1alpha1_common, file_buf_validate_validate]);
+  fileDesc("CiJwa2cvYXBpL3JvdXRlL3YxYWxwaGExL3JvdXRlLnByb3RvEg5yb3V0ZS52MWFscGhhMSLGAQoFUm91dGUSFQoEbmFtZRgBIAEoCUIHukgEcgIQARI3CgdmaWx0ZXJzGAIgAygLMhwuY29tbW9uLnYxYWxwaGExLkxhYmVsRmlsdGVyQgi6SAWSAQIIARI7Cg1jb21wYXRpYmlsaXR5GAMgASgLMiQuY29tbW9uLnYxYWxwaGExLkNvbXBhdGliaWxpdHlNYXRyaXgSMAoGY29uZmlnGAQgASgLMiAuY29tbW9uLnYxYWxwaGExLkNvbGxlY3RvckNvbmZpZyKwAQoGUm91dGVyEicKCG1hdGNoZXJzGAEgAygLMhUucm91dGUudjFhbHBoYTEuUm91dGUSQwoVZGVmYXVsdF9jb21wYXRpYmlsaXR5GAIgASgLMiQuY29tbW9uLnYxYWxwaGExLkNvbXBhdGliaWxpdHlNYXRyaXgSOAoOZGVmYXVsdF9jb25maWcYAyABKAsyIC5jb21tb24udjFhbHBoYTEuQ29sbGVjdG9yQ29uZmlnQjdaNWdpdGh1Yi5jb20vb3RlbGZsZWV0L290ZWxmbGVldC9wa2cvYXBpL3JvdXRlL3YxYWxwaGExYgZwcm90bzM", [file_pkg_api_common_v1alpha1_common, file_buf_validate_validate]);
 
 /**
  * @generated from message route.v1alpha1.Route
@@ -30,19 +30,14 @@ export type Route = Message<"route.v1alpha1.Route"> & {
   filters: LabelFilter[];
 
   /**
-   * @generated from field: string config_ref = 3;
+   * @generated from field: common.v1alpha1.CompatibilityMatrix compatibility = 3;
    */
-  configRef: string;
+  compatibility?: CompatibilityMatrix | undefined;
 
   /**
-   * @generated from field: repeated route.v1alpha1.Route routes = 4;
+   * @generated from field: common.v1alpha1.CollectorConfig config = 4;
    */
-  routes: Route[];
-
-  /**
-   * @generated from field: string use = 5;
-   */
-  use: string;
+  config?: CollectorConfig | undefined;
 };
 
 /**
@@ -57,19 +52,19 @@ export const RouteSchema: GenMessage<Route> = /*@__PURE__*/
  */
 export type Router = Message<"route.v1alpha1.Router"> & {
   /**
-   * @generated from field: route.v1alpha1.Route root = 1;
+   * @generated from field: repeated route.v1alpha1.Route matchers = 1;
    */
-  root?: Route | undefined;
+  matchers: Route[];
 
   /**
-   * @generated from field: repeated route.v1alpha1.Route defs = 2;
+   * @generated from field: common.v1alpha1.CompatibilityMatrix default_compatibility = 2;
    */
-  defs: Route[];
+  defaultCompatibility?: CompatibilityMatrix | undefined;
 
   /**
-   * @generated from field: string config_ref = 3;
+   * @generated from field: common.v1alpha1.CollectorConfig default_config = 3;
    */
-  configRef: string;
+  defaultConfig?: CollectorConfig | undefined;
 };
 
 /**

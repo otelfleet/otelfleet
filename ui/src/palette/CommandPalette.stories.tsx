@@ -5,7 +5,7 @@ import { CommandPalette } from './CommandPalette';
 import { PaletteTrigger } from './PaletteTrigger';
 import { palette } from './store';
 import { hash, param } from './steps';
-import { collectorTabSource, entityTypeSource } from './sources';
+import { collectorTabSource } from './sources';
 import type { PaletteRoute, PaletteSource } from './types';
 
 const fakeCollectorSource: PaletteSource = {
@@ -33,11 +33,7 @@ const routes: PaletteRoute[] = [
     fullPath: '/tokens/$tokenId',
     palette: { label: 'API token', group: 'Management', icon: IdCardIcon, steps: [param('tokenId', failingSource)] },
   },
-  {
-    id: '/resources/$type',
-    fullPath: '/resources/$type',
-    palette: { label: 'Resources', group: 'Configs', icon: LayersIcon, steps: [param('type', entityTypeSource)], inline: true },
-  },
+  { id: '/config', fullPath: '/config', palette: { label: 'Config', group: 'Collectors', icon: LayersIcon } },
   { id: '/deployments', fullPath: '/deployments', palette: { label: 'Deployments', group: 'Collectors', icon: RocketIcon } },
   {
     id: '/deployments/$agentId',

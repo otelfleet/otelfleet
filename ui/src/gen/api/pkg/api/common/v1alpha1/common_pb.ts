@@ -10,7 +10,33 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file pkg/api/common/v1alpha1/common.proto.
  */
 export const file_pkg_api_common_v1alpha1_common: GenFile = /*@__PURE__*/
-  fileDesc("CiRwa2cvYXBpL2NvbW1vbi92MWFscGhhMS9jb21tb24ucHJvdG8SD2NvbW1vbi52MWFscGhhMSIjCgVMYWJlbBILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAkiPgoLTGFiZWxGaWx0ZXISLwoHZmlsdGVycxgBIAMoCzIeLmNvbW1vbi52MWFscGhhMS5LZXlQYWlyRmlsdGVyImYKDUtleVBhaXJGaWx0ZXISLgoKbWF0Y2hfdHlwZRgBIAEoDjIaLmNvbW1vbi52MWFscGhhMS5NYXRjaFR5cGUSJQoFbGFiZWwYAiABKAsyFi5jb21tb24udjFhbHBoYTEuTGFiZWwiTgoTQ29tcGF0aWJpbGl0eU1hdHJpeBI3Cgtjb25zdHJhaW50cxgBIAMoCzIiLmNvbW1vbi52MWFscGhhMS5WZXJzaW9uQ29uc3RyYWl0cyKxAQoRVmVyc2lvbkNvbnN0cmFpdHMSMgoIb3JkZXJpbmcYASABKA4yIC5jb21tb24udjFhbHBoYTEuVmVyc2lvbk9yZGVyaW5nEhQKDGRpc3RyaWJ1dGlvbhgCIAEoCRIYCgttaW5fdmVyc2lvbhgDIAEoCUgAiAEBEhgKC21heF92ZXJzaW9uGAQgASgJSAGIAQFCDgoMX21pbl92ZXJzaW9uQg4KDF9tYXhfdmVyc2lvbiIqCglSZWZlcmVuY2USCwoDa2V5GAEgASgJEhAKCHJldmlzaW9uGAIgASgEKlkKCU1hdGNoVHlwZRIRCg1NQVRDSF9UWVBFX0VREAASEgoOTUFUQ0hfVFlQRV9ORVEQARIRCg1NQVRDSF9UWVBFX1JFEAISEgoOTUFUQ0hfVFlQRV9OUkUQAyouCg9WZXJzaW9uT3JkZXJpbmcSGwoXVkVSU0lPTl9PUkRFUklOR19TRU1WRVIQAEI4WjZnaXRodWIuY29tL290ZWxmbGVldC9vdGVsZmxlZXQvcGtnL2FwaS9jb21tb24vdjFhbHBoYTFiBnByb3RvMw");
+  fileDesc("CiRwa2cvYXBpL2NvbW1vbi92MWFscGhhMS9jb21tb24ucHJvdG8SD2NvbW1vbi52MWFscGhhMSI4Cg9Db2xsZWN0b3JDb25maWcSFAoMY29udGVudF90eXBlGAEgASgJEg8KB2NvbnRlbnQYAiABKAwiIwoFTGFiZWwSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJIj4KC0xhYmVsRmlsdGVyEi8KB2ZpbHRlcnMYASADKAsyHi5jb21tb24udjFhbHBoYTEuS2V5UGFpckZpbHRlciJmCg1LZXlQYWlyRmlsdGVyEi4KCm1hdGNoX3R5cGUYASABKA4yGi5jb21tb24udjFhbHBoYTEuTWF0Y2hUeXBlEiUKBWxhYmVsGAIgASgLMhYuY29tbW9uLnYxYWxwaGExLkxhYmVsIk4KE0NvbXBhdGliaWxpdHlNYXRyaXgSNwoLY29uc3RyYWludHMYASADKAsyIi5jb21tb24udjFhbHBoYTEuVmVyc2lvbkNvbnN0cmFpdHMisQEKEVZlcnNpb25Db25zdHJhaXRzEjIKCG9yZGVyaW5nGAEgASgOMiAuY29tbW9uLnYxYWxwaGExLlZlcnNpb25PcmRlcmluZxIUCgxkaXN0cmlidXRpb24YAiABKAkSGAoLbWluX3ZlcnNpb24YAyABKAlIAIgBARIYCgttYXhfdmVyc2lvbhgEIAEoCUgBiAEBQg4KDF9taW5fdmVyc2lvbkIOCgxfbWF4X3ZlcnNpb24iKgoJUmVmZXJlbmNlEgsKA2tleRgBIAEoCRIQCghyZXZpc2lvbhgCIAEoBCpZCglNYXRjaFR5cGUSEQoNTUFUQ0hfVFlQRV9FURAAEhIKDk1BVENIX1RZUEVfTkVREAESEQoNTUFUQ0hfVFlQRV9SRRACEhIKDk1BVENIX1RZUEVfTlJFEAMqLgoPVmVyc2lvbk9yZGVyaW5nEhsKF1ZFUlNJT05fT1JERVJJTkdfU0VNVkVSEABCOFo2Z2l0aHViLmNvbS9vdGVsZmxlZXQvb3RlbGZsZWV0L3BrZy9hcGkvY29tbW9uL3YxYWxwaGExYgZwcm90bzM");
+
+/**
+ * CollectorConfig is a complete OpenTelemetryConfig
+ * It is assumed to be structurally valid. Runtime validity should
+ * not be assumed.
+ *
+ * @generated from message common.v1alpha1.CollectorConfig
+ */
+export type CollectorConfig = Message<"common.v1alpha1.CollectorConfig"> & {
+  /**
+   * @generated from field: string content_type = 1;
+   */
+  contentType: string;
+
+  /**
+   * @generated from field: bytes content = 2;
+   */
+  content: Uint8Array;
+};
+
+/**
+ * Describes the message common.v1alpha1.CollectorConfig.
+ * Use `create(CollectorConfigSchema)` to create a new message.
+ */
+export const CollectorConfigSchema: GenMessage<CollectorConfig> = /*@__PURE__*/
+  messageDesc(file_pkg_api_common_v1alpha1_common, 0);
 
 /**
  * @generated from message common.v1alpha1.Label
@@ -32,7 +58,7 @@ export type Label = Message<"common.v1alpha1.Label"> & {
  * Use `create(LabelSchema)` to create a new message.
  */
 export const LabelSchema: GenMessage<Label> = /*@__PURE__*/
-  messageDesc(file_pkg_api_common_v1alpha1_common, 0);
+  messageDesc(file_pkg_api_common_v1alpha1_common, 1);
 
 /**
  * @generated from message common.v1alpha1.LabelFilter
@@ -49,7 +75,7 @@ export type LabelFilter = Message<"common.v1alpha1.LabelFilter"> & {
  * Use `create(LabelFilterSchema)` to create a new message.
  */
 export const LabelFilterSchema: GenMessage<LabelFilter> = /*@__PURE__*/
-  messageDesc(file_pkg_api_common_v1alpha1_common, 1);
+  messageDesc(file_pkg_api_common_v1alpha1_common, 2);
 
 /**
  * @generated from message common.v1alpha1.KeyPairFilter
@@ -71,7 +97,7 @@ export type KeyPairFilter = Message<"common.v1alpha1.KeyPairFilter"> & {
  * Use `create(KeyPairFilterSchema)` to create a new message.
  */
 export const KeyPairFilterSchema: GenMessage<KeyPairFilter> = /*@__PURE__*/
-  messageDesc(file_pkg_api_common_v1alpha1_common, 2);
+  messageDesc(file_pkg_api_common_v1alpha1_common, 3);
 
 /**
  * @generated from message common.v1alpha1.CompatibilityMatrix
@@ -88,7 +114,7 @@ export type CompatibilityMatrix = Message<"common.v1alpha1.CompatibilityMatrix">
  * Use `create(CompatibilityMatrixSchema)` to create a new message.
  */
 export const CompatibilityMatrixSchema: GenMessage<CompatibilityMatrix> = /*@__PURE__*/
-  messageDesc(file_pkg_api_common_v1alpha1_common, 3);
+  messageDesc(file_pkg_api_common_v1alpha1_common, 4);
 
 /**
  * @generated from message common.v1alpha1.VersionConstraits
@@ -120,7 +146,7 @@ export type VersionConstraits = Message<"common.v1alpha1.VersionConstraits"> & {
  * Use `create(VersionConstraitsSchema)` to create a new message.
  */
 export const VersionConstraitsSchema: GenMessage<VersionConstraits> = /*@__PURE__*/
-  messageDesc(file_pkg_api_common_v1alpha1_common, 4);
+  messageDesc(file_pkg_api_common_v1alpha1_common, 5);
 
 /**
  * @generated from message common.v1alpha1.Reference
@@ -142,7 +168,7 @@ export type Reference = Message<"common.v1alpha1.Reference"> & {
  * Use `create(ReferenceSchema)` to create a new message.
  */
 export const ReferenceSchema: GenMessage<Reference> = /*@__PURE__*/
-  messageDesc(file_pkg_api_common_v1alpha1_common, 5);
+  messageDesc(file_pkg_api_common_v1alpha1_common, 6);
 
 /**
  * @generated from enum common.v1alpha1.MatchType

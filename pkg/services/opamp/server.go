@@ -19,7 +19,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	resourcesv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
@@ -56,7 +55,6 @@ type Server struct {
 	idToConn map[string]types.Connection // agentID -> connection
 
 	// Config store for OpAMP-specific config logic
-	collectorConfigs object.KeyValue[*resourcesv1alpha1.CollectorConfig]
 	configFilterSync *opampsync.ConfigFilterSync
 
 	deployMgr deployment.Manager
@@ -81,17 +79,16 @@ func NewServer(
 ) *Server {
 	opampSvr := server.New(logutil.NewOpAMPLogger(l))
 	s := &Server{
-		tracerProvider:   tracerProvider,
-		logger:           l,
-		tokens:           tokens,
-		opampConfig:      opampConfig,
-		deployMgr:        deployMgr,
-		opampSrv:         opampSvr,
-		addrToID:         map[string]string{},
-		idToConn:         map[string]types.Connection{},
-		otlpServerAddr:   otlpServerAddr,
-		otlpConfig:       otlpConfig,
-		collectorConfigs: object.NewKeyValueAdapter[*resourcesv1alpha1.CollectorConfig](resourceStorage),
+		tracerProvider: tracerProvider,
+		logger:         l,
+		tokens:         tokens,
+		opampConfig:    opampConfig,
+		deployMgr:      deployMgr,
+		opampSrv:       opampSvr,
+		addrToID:       map[string]string{},
+		idToConn:       map[string]types.Connection{},
+		otlpServerAddr: otlpServerAddr,
+		otlpConfig:     otlpConfig,
 		configFilterSync: opampsync.NewConfigFilterSync(opampsync.ConfigFilterSyncOptions{
 			TracerProvider: tracerProvider,
 			Logger:         l.With("component", "config-filter-sync"),
@@ -179,7 +176,6 @@ func (s *Server) OnConnecting(req *http.Request) types.ConnectionResponse {
 		s.otlpServerAddr,
 		s.otlpConfig,
 		s.deployMgr,
-		s.collectorConfigs,
 		s.nameGen,
 		s.collectorCAPEM,
 		s.tracerProvider.Tracer("github.com/otelfleet/otelfleet/opamp"),

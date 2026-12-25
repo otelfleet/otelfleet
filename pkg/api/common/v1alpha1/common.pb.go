@@ -116,6 +116,61 @@ func (VersionOrdering) EnumDescriptor() ([]byte, []int) {
 	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{1}
 }
 
+// CollectorConfig is a complete OpenTelemetryConfig
+// It is assumed to be structurally valid. Runtime validity should
+// not be assumed.
+type CollectorConfig struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ContentType   string                 `protobuf:"bytes,1,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Content       []byte                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CollectorConfig) Reset() {
+	*x = CollectorConfig{}
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CollectorConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CollectorConfig) ProtoMessage() {}
+
+func (x *CollectorConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CollectorConfig.ProtoReflect.Descriptor instead.
+func (*CollectorConfig) Descriptor() ([]byte, []int) {
+	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *CollectorConfig) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *CollectorConfig) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
 type Label struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
@@ -126,7 +181,7 @@ type Label struct {
 
 func (x *Label) Reset() {
 	*x = Label{}
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[0]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -138,7 +193,7 @@ func (x *Label) String() string {
 func (*Label) ProtoMessage() {}
 
 func (x *Label) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[0]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -151,7 +206,7 @@ func (x *Label) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Label.ProtoReflect.Descriptor instead.
 func (*Label) Descriptor() ([]byte, []int) {
-	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{0}
+	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *Label) GetKey() string {
@@ -177,7 +232,7 @@ type LabelFilter struct {
 
 func (x *LabelFilter) Reset() {
 	*x = LabelFilter{}
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[1]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -189,7 +244,7 @@ func (x *LabelFilter) String() string {
 func (*LabelFilter) ProtoMessage() {}
 
 func (x *LabelFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[1]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -202,7 +257,7 @@ func (x *LabelFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LabelFilter.ProtoReflect.Descriptor instead.
 func (*LabelFilter) Descriptor() ([]byte, []int) {
-	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{1}
+	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *LabelFilter) GetFilters() []*KeyPairFilter {
@@ -222,7 +277,7 @@ type KeyPairFilter struct {
 
 func (x *KeyPairFilter) Reset() {
 	*x = KeyPairFilter{}
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[2]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -234,7 +289,7 @@ func (x *KeyPairFilter) String() string {
 func (*KeyPairFilter) ProtoMessage() {}
 
 func (x *KeyPairFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[2]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -247,7 +302,7 @@ func (x *KeyPairFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyPairFilter.ProtoReflect.Descriptor instead.
 func (*KeyPairFilter) Descriptor() ([]byte, []int) {
-	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{2}
+	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *KeyPairFilter) GetMatchType() MatchType {
@@ -273,7 +328,7 @@ type CompatibilityMatrix struct {
 
 func (x *CompatibilityMatrix) Reset() {
 	*x = CompatibilityMatrix{}
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[3]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -285,7 +340,7 @@ func (x *CompatibilityMatrix) String() string {
 func (*CompatibilityMatrix) ProtoMessage() {}
 
 func (x *CompatibilityMatrix) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[3]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -298,7 +353,7 @@ func (x *CompatibilityMatrix) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompatibilityMatrix.ProtoReflect.Descriptor instead.
 func (*CompatibilityMatrix) Descriptor() ([]byte, []int) {
-	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{3}
+	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CompatibilityMatrix) GetConstraints() []*VersionConstraits {
@@ -320,7 +375,7 @@ type VersionConstraits struct {
 
 func (x *VersionConstraits) Reset() {
 	*x = VersionConstraits{}
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[4]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -332,7 +387,7 @@ func (x *VersionConstraits) String() string {
 func (*VersionConstraits) ProtoMessage() {}
 
 func (x *VersionConstraits) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[4]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -345,7 +400,7 @@ func (x *VersionConstraits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VersionConstraits.ProtoReflect.Descriptor instead.
 func (*VersionConstraits) Descriptor() ([]byte, []int) {
-	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{4}
+	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *VersionConstraits) GetOrdering() VersionOrdering {
@@ -386,7 +441,7 @@ type Reference struct {
 
 func (x *Reference) Reset() {
 	*x = Reference{}
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[5]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -398,7 +453,7 @@ func (x *Reference) String() string {
 func (*Reference) ProtoMessage() {}
 
 func (x *Reference) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[5]
+	mi := &file_pkg_api_common_v1alpha1_common_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -411,7 +466,7 @@ func (x *Reference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reference.ProtoReflect.Descriptor instead.
 func (*Reference) Descriptor() ([]byte, []int) {
-	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{5}
+	return file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Reference) GetKey() string {
@@ -432,7 +487,10 @@ var File_pkg_api_common_v1alpha1_common_proto protoreflect.FileDescriptor
 
 const file_pkg_api_common_v1alpha1_common_proto_rawDesc = "" +
 	"\n" +
-	"$pkg/api/common/v1alpha1/common.proto\x12\x0fcommon.v1alpha1\"/\n" +
+	"$pkg/api/common/v1alpha1/common.proto\x12\x0fcommon.v1alpha1\"N\n" +
+	"\x0fCollectorConfig\x12!\n" +
+	"\fcontent_type\x18\x01 \x01(\tR\vcontentType\x12\x18\n" +
+	"\acontent\x18\x02 \x01(\fR\acontent\"/\n" +
 	"\x05Label\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"G\n" +
@@ -477,22 +535,23 @@ func file_pkg_api_common_v1alpha1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_pkg_api_common_v1alpha1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_pkg_api_common_v1alpha1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_pkg_api_common_v1alpha1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_pkg_api_common_v1alpha1_common_proto_goTypes = []any{
 	(MatchType)(0),              // 0: common.v1alpha1.MatchType
 	(VersionOrdering)(0),        // 1: common.v1alpha1.VersionOrdering
-	(*Label)(nil),               // 2: common.v1alpha1.Label
-	(*LabelFilter)(nil),         // 3: common.v1alpha1.LabelFilter
-	(*KeyPairFilter)(nil),       // 4: common.v1alpha1.KeyPairFilter
-	(*CompatibilityMatrix)(nil), // 5: common.v1alpha1.CompatibilityMatrix
-	(*VersionConstraits)(nil),   // 6: common.v1alpha1.VersionConstraits
-	(*Reference)(nil),           // 7: common.v1alpha1.Reference
+	(*CollectorConfig)(nil),     // 2: common.v1alpha1.CollectorConfig
+	(*Label)(nil),               // 3: common.v1alpha1.Label
+	(*LabelFilter)(nil),         // 4: common.v1alpha1.LabelFilter
+	(*KeyPairFilter)(nil),       // 5: common.v1alpha1.KeyPairFilter
+	(*CompatibilityMatrix)(nil), // 6: common.v1alpha1.CompatibilityMatrix
+	(*VersionConstraits)(nil),   // 7: common.v1alpha1.VersionConstraits
+	(*Reference)(nil),           // 8: common.v1alpha1.Reference
 }
 var file_pkg_api_common_v1alpha1_common_proto_depIdxs = []int32{
-	4, // 0: common.v1alpha1.LabelFilter.filters:type_name -> common.v1alpha1.KeyPairFilter
+	5, // 0: common.v1alpha1.LabelFilter.filters:type_name -> common.v1alpha1.KeyPairFilter
 	0, // 1: common.v1alpha1.KeyPairFilter.match_type:type_name -> common.v1alpha1.MatchType
-	2, // 2: common.v1alpha1.KeyPairFilter.label:type_name -> common.v1alpha1.Label
-	6, // 3: common.v1alpha1.CompatibilityMatrix.constraints:type_name -> common.v1alpha1.VersionConstraits
+	3, // 2: common.v1alpha1.KeyPairFilter.label:type_name -> common.v1alpha1.Label
+	7, // 3: common.v1alpha1.CompatibilityMatrix.constraints:type_name -> common.v1alpha1.VersionConstraits
 	1, // 4: common.v1alpha1.VersionConstraits.ordering:type_name -> common.v1alpha1.VersionOrdering
 	5, // [5:5] is the sub-list for method output_type
 	5, // [5:5] is the sub-list for method input_type
@@ -506,14 +565,14 @@ func file_pkg_api_common_v1alpha1_common_proto_init() {
 	if File_pkg_api_common_v1alpha1_common_proto != nil {
 		return
 	}
-	file_pkg_api_common_v1alpha1_common_proto_msgTypes[4].OneofWrappers = []any{}
+	file_pkg_api_common_v1alpha1_common_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_api_common_v1alpha1_common_proto_rawDesc), len(file_pkg_api_common_v1alpha1_common_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

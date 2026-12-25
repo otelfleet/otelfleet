@@ -25,9 +25,6 @@ const (
 	CollectorService_CollectorHistory_FullMethodName = "/deployment.v1alpha1.CollectorService/CollectorHistory"
 	CollectorService_Status_FullMethodName           = "/deployment.v1alpha1.CollectorService/Status"
 	CollectorService_DeleteCollector_FullMethodName  = "/deployment.v1alpha1.CollectorService/DeleteCollector"
-	CollectorService_ValidateRouter_FullMethodName   = "/deployment.v1alpha1.CollectorService/ValidateRouter"
-	CollectorService_PreviewRouter_FullMethodName    = "/deployment.v1alpha1.CollectorService/PreviewRouter"
-	CollectorService_MatchRouter_FullMethodName      = "/deployment.v1alpha1.CollectorService/MatchRouter"
 )
 
 // CollectorServiceClient is the client API for CollectorService service.
@@ -40,11 +37,6 @@ type CollectorServiceClient interface {
 	CollectorHistory(ctx context.Context, in *GetCollectorHistoryRequest, opts ...grpc.CallOption) (*GetCollectorHistoryResponse, error)
 	Status(ctx context.Context, in *GetCollectorStatusRequest, opts ...grpc.CallOption) (*GetCollectorStatusResponse, error)
 	DeleteCollector(ctx context.Context, in *DeleteCollectorRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	ValidateRouter(ctx context.Context, in *ValidateRouterRequest, opts ...grpc.CallOption) (*ValidateRouterResponse, error)
-	// TODO : this only shows assigned configs, but we probably want to show which nodes
-	// collectors get assigned to.
-	PreviewRouter(ctx context.Context, in *PreviewRouterRequest, opts ...grpc.CallOption) (*PreviewRouterResponse, error)
-	MatchRouter(ctx context.Context, in *MatchRouterRequest, opts ...grpc.CallOption) (*MatchRouterResponse, error)
 }
 
 type collectorServiceClient struct {
@@ -105,36 +97,6 @@ func (c *collectorServiceClient) DeleteCollector(ctx context.Context, in *Delete
 	return out, nil
 }
 
-func (c *collectorServiceClient) ValidateRouter(ctx context.Context, in *ValidateRouterRequest, opts ...grpc.CallOption) (*ValidateRouterResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ValidateRouterResponse)
-	err := c.cc.Invoke(ctx, CollectorService_ValidateRouter_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *collectorServiceClient) PreviewRouter(ctx context.Context, in *PreviewRouterRequest, opts ...grpc.CallOption) (*PreviewRouterResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PreviewRouterResponse)
-	err := c.cc.Invoke(ctx, CollectorService_PreviewRouter_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *collectorServiceClient) MatchRouter(ctx context.Context, in *MatchRouterRequest, opts ...grpc.CallOption) (*MatchRouterResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(MatchRouterResponse)
-	err := c.cc.Invoke(ctx, CollectorService_MatchRouter_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // CollectorServiceServer is the server API for CollectorService service.
 // All implementations must embed UnimplementedCollectorServiceServer
 // for forward compatibility.
@@ -145,11 +107,6 @@ type CollectorServiceServer interface {
 	CollectorHistory(context.Context, *GetCollectorHistoryRequest) (*GetCollectorHistoryResponse, error)
 	Status(context.Context, *GetCollectorStatusRequest) (*GetCollectorStatusResponse, error)
 	DeleteCollector(context.Context, *DeleteCollectorRequest) (*emptypb.Empty, error)
-	ValidateRouter(context.Context, *ValidateRouterRequest) (*ValidateRouterResponse, error)
-	// TODO : this only shows assigned configs, but we probably want to show which nodes
-	// collectors get assigned to.
-	PreviewRouter(context.Context, *PreviewRouterRequest) (*PreviewRouterResponse, error)
-	MatchRouter(context.Context, *MatchRouterRequest) (*MatchRouterResponse, error)
 	mustEmbedUnimplementedCollectorServiceServer()
 }
 
@@ -174,15 +131,6 @@ func (UnimplementedCollectorServiceServer) Status(context.Context, *GetCollector
 }
 func (UnimplementedCollectorServiceServer) DeleteCollector(context.Context, *DeleteCollectorRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteCollector not implemented")
-}
-func (UnimplementedCollectorServiceServer) ValidateRouter(context.Context, *ValidateRouterRequest) (*ValidateRouterResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ValidateRouter not implemented")
-}
-func (UnimplementedCollectorServiceServer) PreviewRouter(context.Context, *PreviewRouterRequest) (*PreviewRouterResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method PreviewRouter not implemented")
-}
-func (UnimplementedCollectorServiceServer) MatchRouter(context.Context, *MatchRouterRequest) (*MatchRouterResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method MatchRouter not implemented")
 }
 func (UnimplementedCollectorServiceServer) mustEmbedUnimplementedCollectorServiceServer() {}
 func (UnimplementedCollectorServiceServer) testEmbeddedByValue()                          {}
@@ -295,60 +243,6 @@ func _CollectorService_DeleteCollector_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
-func _CollectorService_ValidateRouter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ValidateRouterRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(CollectorServiceServer).ValidateRouter(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: CollectorService_ValidateRouter_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(CollectorServiceServer).ValidateRouter(ctx, req.(*ValidateRouterRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _CollectorService_PreviewRouter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PreviewRouterRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(CollectorServiceServer).PreviewRouter(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: CollectorService_PreviewRouter_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(CollectorServiceServer).PreviewRouter(ctx, req.(*PreviewRouterRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _CollectorService_MatchRouter_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MatchRouterRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(CollectorServiceServer).MatchRouter(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: CollectorService_MatchRouter_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(CollectorServiceServer).MatchRouter(ctx, req.(*MatchRouterRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // CollectorService_ServiceDesc is the grpc.ServiceDesc for CollectorService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -375,18 +269,6 @@ var CollectorService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteCollector",
 			Handler:    _CollectorService_DeleteCollector_Handler,
-		},
-		{
-			MethodName: "ValidateRouter",
-			Handler:    _CollectorService_ValidateRouter_Handler,
-		},
-		{
-			MethodName: "PreviewRouter",
-			Handler:    _CollectorService_PreviewRouter_Handler,
-		},
-		{
-			MethodName: "MatchRouter",
-			Handler:    _CollectorService_MatchRouter_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

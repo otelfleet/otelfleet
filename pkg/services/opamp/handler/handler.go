@@ -13,12 +13,12 @@ import (
 	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/open-telemetry/opamp-go/server/types"
 	"go.opentelemetry.io/otel/trace"
+	"go.yaml.in/yaml/v3"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
-	resourcesv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
 	"github.com/otelfleet/otelfleet/pkg/logutil"
@@ -26,7 +26,6 @@ import (
 	services_int "github.com/otelfleet/otelfleet/pkg/services"
 	"github.com/otelfleet/otelfleet/pkg/services/opamp/sync"
 	"github.com/otelfleet/otelfleet/pkg/services/otelconfig"
-	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/util"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 	"github.com/otelfleet/otelfleet/pkg/util/opamputil"
@@ -52,7 +51,6 @@ type CollectorHandler struct {
 	// Config store for OpAMP-specific config logic
 	// TODO : I don't think I want to do it this way.
 	configFilterSync *sync.ConfigFilterSync
-	collectorConfigs object.KeyValue[*resourcesv1alpha1.CollectorConfig]
 
 	// unset until we understand who is who
 	collectorID *string
@@ -78,7 +76,6 @@ func NewCollectorHandler(
 	otlpServerAddr string,
 	otlpConfig *config.OTLPConfig,
 	mgr deployment.Manager,
-	collectorConfigs object.KeyValue[*resourcesv1alpha1.CollectorConfig],
 	nameGen util.NameGenerator,
 	agentCa []byte,
 	tracer trace.Tracer,
@@ -92,7 +89,6 @@ func NewCollectorHandler(
 		otlpServerAddr:       otlpServerAddr,
 		otlpConfig:           otlpConfig,
 		mgr:                  mgr,
-		collectorConfigs:     collectorConfigs,
 		nameGen:              nameGen,
 		agentCA:              agentCa,
 		tracer:               tracer,
@@ -477,69 +473,47 @@ func (s *CollectorHandler) agentLabels(ctx context.Context) (router.CollectorLab
 
 type resolvedConfig struct {
 	configMap *protobufs.AgentConfigMap
-	configRef string
 	fallback  bool
 }
 
-func (s *CollectorHandler) filteredConfig(ctx context.Context) (string, error) {
+func (s *CollectorHandler) filteredConfig(ctx context.Context) (*router.MatchResult, error) {
 	logger := logutil.FromContext(ctx)
 	labels, err := s.agentLabels(ctx)
 	if err != nil {
 		logger.With("err", err).Error("failed to load agent labels for config filtering")
-		return "", err
+		return nil, err
 	}
 
-	configRef, err := s.configFilterSync.Match(ctx, labels.AsLabels())
+	matchResult, err := s.configFilterSync.Match(ctx, labels.AsLabels())
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return configRef, nil
+
+	return matchResult, nil
 }
 
 func (s *CollectorHandler) constructConfig(ctx context.Context) (*resolvedConfig, error) {
 	logger := logutil.FromContext(ctx)
-	configRef, err := s.filteredConfig(ctx)
-	if grpcutil.IsError(codes.NotFound, err) {
-		logger.Info("agent has no assigned config from control plane")
+	matchResult, err := s.filteredConfig(ctx)
+	if err != nil {
+		if grpcutil.IsError(codes.NotFound, err) {
+			logger.Info("agent has no assigned config from control plane")
+		} else {
+			logger.Error("failed to construct assigned config")
+		}
 		return &resolvedConfig{
-			fallback: true,
-			configMap: &protobufs.AgentConfigMap{
-				ConfigMap: map[string]*protobufs.AgentConfigFile{
-					"config.yaml": {
-						ContentType: "text/yaml",
-						Body:        []byte(otelconfig.DefaultOtelConfig),
-					},
-				},
-			},
-			configRef: configRef,
+			fallback:  true,
+			configMap: util.ProtoConfigToAgentConfigMap([]byte(otelconfig.DefaultOtelConfig)),
 		}, nil
-	} else if err != nil {
-		panic("bug : unhandled")
 	}
 
-	config, err := s.collectorConfigs.Get(ctx, configRef)
-	if grpcutil.IsError(codes.NotFound, err) {
-		logger.Warn("agent has no assigned config from control plane")
-		return &resolvedConfig{
-			configMap: &protobufs.AgentConfigMap{
-				ConfigMap: map[string]*protobufs.AgentConfigFile{
-					"config.yaml": {
-						ContentType: "text/yaml",
-						Body:        []byte(otelconfig.DefaultOtelConfig),
-					},
-				},
-			},
-			configRef: configRef,
-		}, nil
-	} else if err != nil {
-		logger.With("err", err).Error("failed to construct a config from filters and agent labels")
-		return nil, err
+	yamlData, err := yaml.Marshal(matchResult.Config.Or(otelconfig.DefaultOtelPartialConfig))
+	if err != nil {
+		return nil, status.Error(codes.FailedPrecondition, "invalid collector config")
 	}
-	if config.GetRaw() == nil {
-		panic("bug/todo : config is built using references")
-	}
-	logger.With("config", configRef).Info("agent has an assigned config from control plane")
+
+	logger.With("num-matches", len(matchResult.Matched)).Info("agent has an assigned config from control plane")
 	return &resolvedConfig{
-		configMap: util.ProtoConfigToAgentConfigMap(config.GetRaw()),
+		configMap: util.ProtoConfigToAgentConfigMap(yamlData),
 	}, nil
 }
