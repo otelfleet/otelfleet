@@ -31,6 +31,10 @@ type Build struct {
 	GoSource *core.Directory
 	// +private
 	UISource *core.Directory
+	// +private
+	TestenvSource *core.Directory
+	// +private
+	HostBinaries *core.Directory
 }
 
 func New(
@@ -58,6 +62,13 @@ func New(
 			Gitignore: true,
 			Exclude:   []string{"node_modules", ".storybook", "**/*.stories.tsx"},
 		}),
+		TestenvSource: ws.Directory("/internal/testenv", core.WorkspaceDirectoryOpts{
+			Gitignore: true,
+			Exclude:   []string{"**/*_test.go", "**/*.md", "Makefile"},
+		}),
+		HostBinaries: ws.Directory("/", core.WorkspaceDirectoryOpts{
+			Include: []string{"bin/**", "plugins/**"},
+		}),
 	}
 }
 
@@ -65,7 +76,7 @@ func New(
 // the two halves of `npm run build`, tsc -b and vite build, in parallel.
 func (m *Build) UI(ctx context.Context) (*core.Directory, error) {
 	src := m.npmInstall().WithDirectory(".", m.UISource)
-	typecheck := src.WithExec([]string{"npx", "tsc", "-b"})
+	typecheck := src.WithExec([]string{"node", "node_modules/@typescript/native/bin/tsc", "-b"})
 	dist := src.WithExec([]string{"npx", "vite", "build"}).Directory("/src/pkg/services/ui/dist")
 
 	errs := make(chan error, 2)
@@ -144,7 +155,7 @@ func (m *Build) Weaver(
 		File("/weaver"), nil
 }
 
-// Binaries builds the server and plugins into bin/ and plugins/
+// Binaries builds the server, testenv and plugins into bin/ and plugins/
 func (m *Build) Binaries(
 	ctx context.Context,
 	// Embedded as pkg/version.Version.
@@ -157,15 +168,17 @@ func (m *Build) Binaries(
 	goos string,
 	// +default="amd64"
 	goarch string,
-	// Subset of server, metrics, logs, traces, weaver. Default: all.
+	// Subset of server, testenv, metrics, logs, traces, weaver. Default: all.
 	// +optional
 	targets []string,
 ) (*core.Directory, error) {
 	if len(targets) == 0 {
-		targets = []string{"server", "metrics", "logs", "traces", "weaver"}
+		targets = []string{"server", "testenv", "metrics", "logs", "traces", "weaver"}
 	}
+	var ui *core.Directory
 	ldflags := fmt.Sprintf("-X %[1]s/pkg/version.Version=%[2]s -X %[1]s/pkg/version.Commit=%[3]s", goModule, version, commit)
 	out := core.NewDirectory()
+	var err error
 	for _, t := range targets {
 		src := m.GoSource
 		pkg := "."
@@ -174,11 +187,17 @@ func (m *Build) Binaries(
 		case "server":
 			dir, dest = ".", "bin/otelfleet"
 			pkg = "./cmd/server"
-			ui, err := m.UI(ctx)
-			if err != nil {
+			if ui, err = m.uiOnce(ctx, ui); err != nil {
 				return nil, err
 			}
 			src = src.WithDirectory("pkg/services/ui/dist", ui)
+		case "testenv":
+			dir, dest = "internal/testenv", "bin/testenv"
+			pkg = "./cmd"
+			if ui, err = m.uiOnce(ctx, ui); err != nil {
+				return nil, err
+			}
+			src = src.WithDirectory("pkg/services/ui/dist", ui).WithDirectory(dir, m.TestenvSource)
 		case "weaver":
 			weaver, err := m.Weaver(ctx, goos, goarch)
 			if err != nil {
@@ -191,7 +210,7 @@ func (m *Build) Binaries(
 		default:
 			return nil, fmt.Errorf("unknown target %q", t)
 		}
-		bin := m.goBase(goos, goarch, dir).
+		bin := m.goBase(src, goos, goarch, dir).
 			WithDirectory("/src", src).
 			WithExec([]string{"go", "build", "-trimpath", "-ldflags=" + ldflags, "-o", "/out/bin", pkg}).
 			File("/out/bin")
@@ -200,10 +219,48 @@ func (m *Build) Binaries(
 	return out, nil
 }
 
-// goBase is a Go container in the module at dir with its dependencies
+// BinariesChanges returns Binaries as changes to the workspace's copies, so
+// applying it writes only the binaries that differ.
+func (m *Build) BinariesChanges(
+	ctx context.Context,
+	// Embedded as pkg/version.Version.
+	// +default="dev"
+	version string,
+	// Embedded as pkg/version.Commit.
+	// +optional
+	commit string,
+	// +default="linux"
+	goos string,
+	// +default="amd64"
+	goarch string,
+	// Subset of server, testenv, metrics, logs, traces, weaver. Default: all.
+	// +optional
+	targets []string,
+) (*core.Changeset, error) {
+	out, err := m.Binaries(ctx, version, commit, goos, goarch, targets)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := out.Glob(ctx, "*/*")
+	if err != nil {
+		return nil, err
+	}
+	host := m.HostBinaries.Filter(core.DirectoryFilterOpts{Include: paths})
+	return out.Changes(host), nil
+}
+
+// uiOnce returns ui, building it if it is nil.
+func (m *Build) uiOnce(ctx context.Context, ui *core.Directory) (*core.Directory, error) {
+	if ui != nil {
+		return ui, nil
+	}
+	return m.UI(ctx)
+}
+
+// goBase is a Go container in the module at dir of src with its dependencies
 // downloaded. Its layers depend only on that go.mod and the root one.
-func (m *Build) goBase(goos, goarch, dir string) *core.Container {
-	mods := m.GoSource.Filter(core.DirectoryFilterOpts{Include: []string{
+func (m *Build) goBase(src *core.Directory, goos, goarch, dir string) *core.Container {
+	mods := src.Filter(core.DirectoryFilterOpts{Include: []string{
 		"go.mod", "go.sum", path.Join(dir, "go.mod"), path.Join(dir, "go.sum"),
 	}})
 	return core.NewContainer().

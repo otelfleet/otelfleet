@@ -22,6 +22,16 @@ export default defineConfig({
   build: {
     outDir: path.resolve(dirname, '../pkg/services/ui/dist'),
     emptyOutDir: true,
+    // cacheDir : '.vite',
+    target : 'esnext', // Target modern Javascript only
+    sourcemap : false,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'vendor', test: /node_modules/ }],
+        },
+      },
+    }
   },
   resolve: {
     alias: [
@@ -32,7 +42,8 @@ export default defineConfig({
   },
   plugins: [tanstackRouter({
     target: 'react',
-    autoCodeSplitting: true
+    autoCodeSplitting: true,
+    parallel : true,
   }), react()],
   test: {
     projects: [{

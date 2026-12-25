@@ -1,4 +1,4 @@
-.PHONY: build build-ui build-go build-server build-plugins get-weaver setup-ui test cover clean example storybook testenv testenv-rebuild
+.PHONY: build build-ui build-go build-server build-plugins build-testenv get-weaver setup-ui test cover clean example storybook testenv testenv-rebuild
 
 VERSION ?= $(shell git describe --tags --always --dirty)
 GITCOMMIT := $(shell git rev-parse --short HEAD)
@@ -19,7 +19,8 @@ WEAVER_DIST := cmd/plugin/weaver/dist
 DAGGER ?= dagger
 DAGGER_BUILD := $(DAGGER) api call build
 DAGGER_GOTARGET := --goos=$(shell $(GO) env GOOS) --goarch=$(shell $(GO) env GOARCH)
-DAGGER_BINARIES := $(DAGGER_BUILD) binaries --version=$(VERSION) --commit=$(GITCOMMIT) $(DAGGER_GOTARGET)
+# Applies only the binaries that differ from bin/ and plugins/.
+DAGGER_BINARIES := $(DAGGER_BUILD) binaries-changes --version=$(VERSION) --commit=$(GITCOMMIT) $(DAGGER_GOTARGET) -y
 
 # setup-ui is for the IDE; build-ui does not need it.
 build: setup-ui build-ui build-go
@@ -29,9 +30,7 @@ UI_DEPS := $(UI_MODULES)/.package-lock.json
 
 # touch: Dagger exports keep the mtime of the cached install.
 $(UI_DEPS): ui/package.json ui/package-lock.json
-	rm -rf $(UI_MODULES)
-	$(DAGGER_BUILD) node-modules $(DAGGER_GOTARGET) --output=$(UI_MODULES)
-	touch $@
+	$(DAGGER_BUILD) node-modules $(DAGGER_GOTARGET) --output=$(UI_MODULES) --wipe
 
 setup-ui: $(UI_DEPS)
 
@@ -42,23 +41,26 @@ storybook: setup-ui
 	cd ui && npm run storybook
 
 build-go:
-	$(DAGGER_BINARIES) --output=.
+	$(DAGGER_BINARIES)
 
 build-server:
-	$(DAGGER_BINARIES) --targets=server --output=.
+	$(DAGGER_BINARIES) --targets=server
 
 build-plugins:
-	$(DAGGER_BINARIES) --targets=metrics,logs,traces,weaver --output=.
+	$(DAGGER_BINARIES) --targets=metrics,logs,traces,weaver
 
 # Places weaver where cmd/plugin/weaver embeds it, for builds outside Dagger.
 get-weaver:
 	$(DAGGER_BUILD) weaver $(DAGGER_GOTARGET) --output=$(WEAVER_DIST)/weaver
 
-testenv:
-	cd internal/testenv && GOWORK=off go run ./cmd
+build-testenv:
+	$(DAGGER_BINARIES) --targets=testenv
+
+testenv: build-testenv
+	./bin/testenv
 
 testenv-rebuild: build
-	cd internal/testenv && GOWORK=off go run ./cmd
+	./bin/testenv
 
 test: ## Runs the go tests.
 	@echo "==> $@"
