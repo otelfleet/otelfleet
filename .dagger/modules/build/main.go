@@ -33,6 +33,8 @@ type Build struct {
 	UISource *core.Directory
 	// +private
 	TestenvSource *core.Directory
+	// +private
+	HostBinaries *core.Directory
 }
 
 func New(
@@ -63,6 +65,9 @@ func New(
 		TestenvSource: ws.Directory("/internal/testenv", core.WorkspaceDirectoryOpts{
 			Gitignore: true,
 			Exclude:   []string{"**/*_test.go", "**/*.md", "Makefile"},
+		}),
+		HostBinaries: ws.Directory("/", core.WorkspaceDirectoryOpts{
+			Include: []string{"bin/**", "plugins/**"},
 		}),
 	}
 }
@@ -212,6 +217,36 @@ func (m *Build) Binaries(
 		out = out.WithFile(dest, bin)
 	}
 	return out, nil
+}
+
+// BinariesChanges returns Binaries as changes to the workspace's copies, so
+// applying it writes only the binaries that differ.
+func (m *Build) BinariesChanges(
+	ctx context.Context,
+	// Embedded as pkg/version.Version.
+	// +default="dev"
+	version string,
+	// Embedded as pkg/version.Commit.
+	// +optional
+	commit string,
+	// +default="linux"
+	goos string,
+	// +default="amd64"
+	goarch string,
+	// Subset of server, testenv, metrics, logs, traces, weaver. Default: all.
+	// +optional
+	targets []string,
+) (*core.Changeset, error) {
+	out, err := m.Binaries(ctx, version, commit, goos, goarch, targets)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := out.Glob(ctx, "*/*")
+	if err != nil {
+		return nil, err
+	}
+	host := m.HostBinaries.Filter(core.DirectoryFilterOpts{Include: paths})
+	return out.Changes(host), nil
 }
 
 // uiOnce returns ui, building it if it is nil.

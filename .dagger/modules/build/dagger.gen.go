@@ -53,6 +53,7 @@ func (r Build) MarshalJSON() ([]byte, error) {
 		GoSource      *dagger.Directory
 		UISource      *dagger.Directory
 		TestenvSource *dagger.Directory
+		HostBinaries  *dagger.Directory
 	}
 	concrete.GoImage = r.GoImage
 	concrete.NodeImage = r.NodeImage
@@ -61,6 +62,7 @@ func (r Build) MarshalJSON() ([]byte, error) {
 	concrete.GoSource = r.GoSource
 	concrete.UISource = r.UISource
 	concrete.TestenvSource = r.TestenvSource
+	concrete.HostBinaries = r.HostBinaries
 	return json.Marshal(&concrete)
 }
 
@@ -73,6 +75,7 @@ func (r *Build) UnmarshalJSON(bs []byte) error {
 		GoSource      *dagger.Directory
 		UISource      *dagger.Directory
 		TestenvSource *dagger.Directory
+		HostBinaries  *dagger.Directory
 	}
 	err := json.Unmarshal(bs, &concrete)
 	if err != nil {
@@ -85,6 +88,7 @@ func (r *Build) UnmarshalJSON(bs []byte) error {
 	r.GoSource = concrete.GoSource
 	r.UISource = concrete.UISource
 	r.TestenvSource = concrete.TestenvSource
+	r.HostBinaries = concrete.HostBinaries
 	return nil
 }
 
@@ -146,6 +150,48 @@ func DaggerDispatch(ctx context.Context, parentJSON []byte, parentName string, f
 				}
 			}
 			return (*Build).Binaries(&parent, ctx, version, commit, goos, goarch, targets)
+		case "BinariesChanges":
+			var parent Build
+			err = json.Unmarshal(parentJSON, &parent)
+			if err != nil {
+				panic(fmt.Errorf("%s: %w", "failed to unmarshal parent object", err))
+			}
+			var version string
+			if inputArgs["version"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["version"]), &version)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg version", err))
+				}
+			}
+			var commit string
+			if inputArgs["commit"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["commit"]), &commit)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg commit", err))
+				}
+			}
+			var goos string
+			if inputArgs["goos"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["goos"]), &goos)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg goos", err))
+				}
+			}
+			var goarch string
+			if inputArgs["goarch"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["goarch"]), &goarch)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg goarch", err))
+				}
+			}
+			var targets []string
+			if inputArgs["targets"] != nil {
+				err = json.Unmarshal([]byte(inputArgs["targets"]), &targets)
+				if err != nil {
+					panic(fmt.Errorf("%s: %w", "failed to unmarshal input arg targets", err))
+				}
+			}
+			return (*Build).BinariesChanges(&parent, ctx, version, commit, goos, goarch, targets)
 		case "NodeModules":
 			var parent Build
 			err = json.Unmarshal(parentJSON, &parent)

@@ -19,7 +19,8 @@ WEAVER_DIST := cmd/plugin/weaver/dist
 DAGGER ?= dagger
 DAGGER_BUILD := $(DAGGER) api call build
 DAGGER_GOTARGET := --goos=$(shell $(GO) env GOOS) --goarch=$(shell $(GO) env GOARCH)
-DAGGER_BINARIES := $(DAGGER_BUILD) binaries --version=$(VERSION) --commit=$(GITCOMMIT) $(DAGGER_GOTARGET)
+# Applies only the binaries that differ from bin/ and plugins/.
+DAGGER_BINARIES := $(DAGGER_BUILD) binaries-changes --version=$(VERSION) --commit=$(GITCOMMIT) $(DAGGER_GOTARGET) -y
 
 # setup-ui is for the IDE; build-ui does not need it.
 build: setup-ui build-ui build-go
@@ -40,20 +41,20 @@ storybook: setup-ui
 	cd ui && npm run storybook
 
 build-go:
-	$(DAGGER_BINARIES) --output=.
+	$(DAGGER_BINARIES)
 
 build-server:
-	$(DAGGER_BINARIES) --targets=server --output=.
+	$(DAGGER_BINARIES) --targets=server
 
 build-plugins:
-	$(DAGGER_BINARIES) --targets=metrics,logs,traces,weaver --output=.
+	$(DAGGER_BINARIES) --targets=metrics,logs,traces,weaver
 
 # Places weaver where cmd/plugin/weaver embeds it, for builds outside Dagger.
 get-weaver:
 	$(DAGGER_BUILD) weaver $(DAGGER_GOTARGET) --output=$(WEAVER_DIST)/weaver
 
 build-testenv:
-	$(DAGGER_BINARIES) --targets=testenv --output=.
+	$(DAGGER_BINARIES) --targets=testenv
 
 testenv: build-testenv
 	./bin/testenv
