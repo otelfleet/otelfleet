@@ -65,7 +65,7 @@ func New(
 // the two halves of `npm run build`, tsc -b and vite build, in parallel.
 func (m *Build) UI(ctx context.Context) (*core.Directory, error) {
 	src := m.npmInstall().WithDirectory(".", m.UISource)
-	typecheck := src.WithExec([]string{"npx", "tsc", "-b"})
+	typecheck := src.WithExec([]string{"node", "node_modules/@typescript/native/bin/tsc", "-b"})
 	dist := src.WithExec([]string{"npx", "vite", "build"}).Directory("/src/pkg/services/ui/dist")
 
 	errs := make(chan error, 2)

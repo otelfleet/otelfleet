@@ -29,9 +29,7 @@ UI_DEPS := $(UI_MODULES)/.package-lock.json
 
 # touch: Dagger exports keep the mtime of the cached install.
 $(UI_DEPS): ui/package.json ui/package-lock.json
-	rm -rf $(UI_MODULES)
-	$(DAGGER_BUILD) node-modules $(DAGGER_GOTARGET) --output=$(UI_MODULES)
-	touch $@
+	$(DAGGER_BUILD) node-modules $(DAGGER_GOTARGET) --output=$(UI_MODULES) --wipe
 
 setup-ui: $(UI_DEPS)
 
