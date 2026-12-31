@@ -8,6 +8,7 @@ import (
 )
 
 func TestHashAgentConfigMap(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		configMap *protobufs.AgentConfigMap
@@ -69,6 +70,7 @@ func TestHashAgentConfigMap(t *testing.T) {
 }
 
 func TestHashAgentConfigMap_Stability(t *testing.T) {
+	t.Parallel()
 	configMap := &protobufs.AgentConfigMap{
 		ConfigMap: map[string]*protobufs.AgentConfigFile{
 			"config.yaml": {
@@ -85,6 +87,7 @@ func TestHashAgentConfigMap_Stability(t *testing.T) {
 }
 
 func TestHashAgentConfigMap_DifferentContentTypeSameHash(t *testing.T) {
+	t.Parallel()
 	configMap1 := &protobufs.AgentConfigMap{
 		ConfigMap: map[string]*protobufs.AgentConfigFile{
 			"config.yaml": {
@@ -109,6 +112,7 @@ func TestHashAgentConfigMap_DifferentContentTypeSameHash(t *testing.T) {
 }
 
 func TestHashAgentConfigMap_DifferentBodyDifferentHash(t *testing.T) {
+	t.Parallel()
 	configMap1 := &protobufs.AgentConfigMap{
 		ConfigMap: map[string]*protobufs.AgentConfigFile{
 			"config.yaml": {
@@ -133,6 +137,7 @@ func TestHashAgentConfigMap_DifferentBodyDifferentHash(t *testing.T) {
 }
 
 func TestHashAgentConfigMap_DifferentFilenameDifferentHash(t *testing.T) {
+	t.Parallel()
 	configMap1 := &protobufs.AgentConfigMap{
 		ConfigMap: map[string]*protobufs.AgentConfigFile{
 			"config.yaml": {
@@ -155,6 +160,7 @@ func TestHashAgentConfigMap_DifferentFilenameDifferentHash(t *testing.T) {
 }
 
 func TestHashAgentConfigMap_OrderIndependent(t *testing.T) {
+	t.Parallel()
 	// Create two config maps with files added in different order
 	// Go maps don't guarantee order, but we create them separately
 	// to ensure they're independent
@@ -180,6 +186,7 @@ func TestHashAgentConfigMap_OrderIndependent(t *testing.T) {
 }
 
 func TestHashAgentConfigMap_NilFileSkipped(t *testing.T) {
+	t.Parallel()
 	configMap := &protobufs.AgentConfigMap{
 		ConfigMap: map[string]*protobufs.AgentConfigFile{
 			"config.yaml": {Body: []byte("content")},

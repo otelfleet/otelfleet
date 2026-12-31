@@ -50,6 +50,7 @@ func putRequest(typeURL string, msg proto.Message) *connect.Request[v1alpha1.Put
 }
 
 func TestPutEntity(t *testing.T) {
+	t.Parallel()
 	routerURL := protoutil.GetTypeURL(&routev1alpha1.Router{})
 	getRequest := connect.NewRequest(&v1alpha1.GetEntityRequest{TypeUrl: routerURL, Key: key})
 

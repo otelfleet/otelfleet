@@ -58,6 +58,7 @@ func get(socket string) (*http.Response, error) {
 }
 
 func TestServer(t *testing.T) {
+	t.Parallel()
 	t.Run("serves handler on socket", func(t *testing.T) {
 		_, _, socket := startServer(t)
 		resp, err := get(socket)

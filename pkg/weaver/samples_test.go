@@ -12,6 +12,7 @@ import (
 )
 
 func TestToSamples(t *testing.T) {
+	t.Parallel()
 	kind := attrs(str("foo.kind", "a"))
 	for _, tc := range []struct {
 		name   string
@@ -99,6 +100,7 @@ func TestToSamples(t *testing.T) {
 }
 
 func TestToSamplesCapsDataPoints(t *testing.T) {
+	t.Parallel()
 	var sets [][]*commonpb.KeyValue
 	for i := range maxDataPointsPerMetric + 8 {
 		sets = append(sets, attrs(str("i", fmt.Sprint(i))))
@@ -109,6 +111,7 @@ func TestToSamplesCapsDataPoints(t *testing.T) {
 }
 
 func TestToSamplesResources(t *testing.T) {
+	t.Parallel()
 	samples, resources := toSamples(request(
 		resourceMetrics("a", gauge("foo", "s"), gauge("bar", "s")),
 		resourceMetrics("b", gauge("baz", "s")),

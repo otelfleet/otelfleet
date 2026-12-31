@@ -60,6 +60,7 @@ func putAny(ctx context.Context, t *testing.T, s *basekv.StorageProtoObject, typ
 }
 
 func TestStorageSchemaProto_PutGet(t *testing.T) {
+	t.Parallel()
 	type tc struct {
 		name string
 		key  string
@@ -114,6 +115,7 @@ func TestStorageSchemaProto_PutGet(t *testing.T) {
 }
 
 func TestStorageSchemaProto_Get_NotFound(t *testing.T) {
+	t.Parallel()
 	type tc struct {
 		name  string
 		setup func(t *testing.T, ctx context.Context, s *basekv.StorageProtoObject, typeURL string)
@@ -160,6 +162,7 @@ func TestStorageSchemaProto_Get_NotFound(t *testing.T) {
 }
 
 func TestStorageSchemaProto_Delete(t *testing.T) {
+	t.Parallel()
 	type tc struct {
 		name       string
 		key        string
@@ -209,6 +212,7 @@ func TestStorageSchemaProto_Delete(t *testing.T) {
 }
 
 func TestStorageSchemaProto_ListKeys(t *testing.T) {
+	t.Parallel()
 	// two distinct proto types => two distinct typeURLs, used to assert that
 	// listing one type never leaks the keys of another.
 	typeStr, _ := mustAny(t, wrapperspb.String(""))
@@ -263,6 +267,7 @@ func TestStorageSchemaProto_ListKeys(t *testing.T) {
 }
 
 func TestStorageSchemaProto_List(t *testing.T) {
+	t.Parallel()
 	type tc struct {
 		name     string
 		queryURL string

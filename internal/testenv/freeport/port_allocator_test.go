@@ -51,6 +51,7 @@ func TestBlockPortAllocator(t *testing.T) {
 }
 
 func TestBlockPortAllocatorMaxSize(t *testing.T) {
+	t.Parallel()
 	b := freeport.NewBlockPortAllocator(
 		freeport.WithBlockPortAllocatorBlockSize(10),
 		freeport.WithBlockPortAllocatorMinPort(65_530),

@@ -57,6 +57,7 @@ func putAny(ctx context.Context, t *testing.T, s *basekv.StorageProtoObject, typ
 }
 
 func TestRevision_UnconditionalPutIncrements(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newSchema(t)
 	typeURL, a1 := mustAny(t, wrapperspb.String("one"))
@@ -72,6 +73,7 @@ func TestRevision_UnconditionalPutIncrements(t *testing.T) {
 }
 
 func TestRevision_CAS(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	typeURL, a1 := mustAny(t, wrapperspb.String("one"))
 	_, a2 := mustAny(t, wrapperspb.String("two"))
@@ -144,6 +146,7 @@ func TestRevision_CAS(t *testing.T) {
 }
 
 func TestRevision_NoOpUpdateKeepsRevision(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newSchema(t)
 	typeURL, a := mustAny(t, wrapperspb.String("same"))
@@ -160,6 +163,7 @@ func TestRevision_NoOpUpdateKeepsRevision(t *testing.T) {
 }
 
 func TestRevision_GetByRevision(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newSchema(t)
 	typeURL, a1 := mustAny(t, wrapperspb.String("one"))
@@ -181,6 +185,7 @@ func TestRevision_GetByRevision(t *testing.T) {
 }
 
 func TestRevision_DeleteThenRecreateIsMonotonic(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newSchema(t)
 	typeURL, a := mustAny(t, wrapperspb.String("v"))
@@ -198,6 +203,7 @@ func TestRevision_DeleteThenRecreateIsMonotonic(t *testing.T) {
 }
 
 func TestRevision_History(t *testing.T) {
+	t.Parallel()
 	s := newSchema(t)
 	type testcase struct {
 		limit    uint64

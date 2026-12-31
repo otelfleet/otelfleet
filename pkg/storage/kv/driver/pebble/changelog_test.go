@@ -12,6 +12,7 @@ import (
 )
 
 func TestChangelogIsNotVisible(t *testing.T) {
+	t.Parallel()
 	db, err := pebble.Open("", &pebble.Options{FS: vfs.NewMem()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
@@ -34,6 +35,7 @@ func TestChangelogIsNotVisible(t *testing.T) {
 }
 
 func TestChangelogVersionSurvivesReopen(t *testing.T) {
+	t.Parallel()
 	fs := vfs.NewMem()
 	db, err := pebble.Open("db", &pebble.Options{FS: fs})
 	require.NoError(t, err)
@@ -72,6 +74,7 @@ func countChangeRecords(t *testing.T, db *pebble.DB) int {
 }
 
 func TestChangelogPrefixesDoNotNest(t *testing.T) {
+	t.Parallel()
 	db, err := pebble.Open("", &pebble.Options{FS: vfs.NewMem()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
@@ -94,6 +97,7 @@ func TestChangelogPrefixesDoNotNest(t *testing.T) {
 }
 
 func TestChangelogSharedAcrossHandles(t *testing.T) {
+	t.Parallel()
 	db, err := pebble.Open("", &pebble.Options{FS: vfs.NewMem()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })

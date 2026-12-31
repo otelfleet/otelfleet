@@ -211,6 +211,7 @@ func signIn(t *testing.T, router http.Handler, returnTo string) *http.Cookie {
 }
 
 func TestAuthServiceLogin(t *testing.T) {
+	t.Parallel()
 	idp := newFakeIDP(t)
 
 	t.Run("callback sets the session cookie and redirects to return_to", func(t *testing.T) {
@@ -259,6 +260,7 @@ func TestAuthServiceLogin(t *testing.T) {
 }
 
 func TestAuthServiceSession(t *testing.T) {
+	t.Parallel()
 	idp := newFakeIDP(t)
 
 	t.Run("authenticate, me, origin and logout", func(t *testing.T) {
@@ -360,6 +362,7 @@ func TestAuthServiceSession(t *testing.T) {
 }
 
 func TestAuthServiceDisabled(t *testing.T) {
+	t.Parallel()
 	svc := NewAuthService(gatewayURL, nil, newSessionStore(t), newTokenStore(t))
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
 	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc)) })
@@ -380,6 +383,7 @@ func TestAuthServiceDisabled(t *testing.T) {
 }
 
 func TestAuthServiceStart(t *testing.T) {
+	t.Parallel()
 	t.Run("discovery failure fails start", func(t *testing.T) {
 		noDiscovery := httptest.NewServer(http.NotFoundHandler())
 		t.Cleanup(noDiscovery.Close)

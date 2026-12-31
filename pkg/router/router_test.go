@@ -52,6 +52,7 @@ func receivers(res router.MatchResult) []string {
 }
 
 func TestRouter_Match(t *testing.T) {
+	t.Parallel()
 	m, err := router.NewMatcher(&v1alpha1.Router{
 		DefaultConfig: config("receivers: {default: }"),
 		Matchers: []*v1alpha1.Route{
@@ -131,6 +132,7 @@ func TestRouter_Match(t *testing.T) {
 }
 
 func TestRouter_Config(t *testing.T) {
+	t.Parallel()
 	labels := map[string]string{"foo": "bar"}
 
 	t.Run("default keeps its name on collision", func(t *testing.T) {
@@ -183,6 +185,7 @@ func TestRouter_Config(t *testing.T) {
 }
 
 func TestRouter_Invalid(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		pb   *v1alpha1.Router
@@ -210,6 +213,7 @@ func TestRouter_Invalid(t *testing.T) {
 }
 
 func TestCollectorLabels_AsLabels(t *testing.T) {
+	t.Parallel()
 	labels := router.CollectorLabels{
 		Identifying:    map[string]string{"shared": "identifying", "a": "1"},
 		NonIdentifying: map[string]string{"shared": "non_identifying", "b": "2", "c": "non_identifying"},

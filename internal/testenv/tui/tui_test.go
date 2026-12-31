@@ -20,6 +20,7 @@ func links() []Link {
 }
 
 func TestUpdate(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name         string
 		msg          tea.Msg
@@ -61,6 +62,7 @@ func TestUpdate(t *testing.T) {
 }
 
 func TestInitQuitsOnServerExit(t *testing.T) {
+	t.Parallel()
 	exited := make(chan struct{})
 	close(exited)
 	m := newModel(t.Context(), links(), exited, nil, nil)
@@ -74,6 +76,7 @@ func TestInitQuitsOnServerExit(t *testing.T) {
 }
 
 func TestView(t *testing.T) {
+	t.Parallel()
 	content := newModel(t.Context(), links(), make(chan struct{}), nil, nil).View().Content
 
 	for _, l := range links() {
@@ -83,6 +86,7 @@ func TestView(t *testing.T) {
 }
 
 func TestViewAlignsValues(t *testing.T) {
+	t.Parallel()
 	content := newModel(t.Context(), links(), make(chan struct{}), nil, nil).View().Content
 
 	columns := map[int]bool{}
@@ -124,6 +128,7 @@ func newFakeAgents() *fakeAgents {
 }
 
 func TestAgents(t *testing.T) {
+	t.Parallel()
 	press := tea.KeyPressMsg{Code: 'a', Text: "a"}
 
 	t.Run("a adds an agent with the given token func", func(t *testing.T) {

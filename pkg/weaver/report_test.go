@@ -11,6 +11,7 @@ import (
 
 // testdata/report.jsonl is weaver's live-check of testdata/report.input.json against testdata/registry.
 func TestParseReportGolden(t *testing.T) {
+	t.Parallel()
 	f, err := os.Open("testdata/report.jsonl")
 	require.NoError(t, err)
 	defer f.Close()
@@ -113,6 +114,7 @@ func TestParseReportGolden(t *testing.T) {
 }
 
 func TestParseReportErrors(t *testing.T) {
+	t.Parallel()
 	line := `{"metric":{"live_check_result":{"all_advice":[]},"data_points":[]}}`
 	for _, tc := range []struct {
 		name      string

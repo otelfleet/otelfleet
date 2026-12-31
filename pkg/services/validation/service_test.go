@@ -17,6 +17,7 @@ import (
 )
 
 func TestServiceSampling(t *testing.T) {
+	t.Parallel()
 	t.Run("one check per source per interval", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			checker := &fakeChecker{}
@@ -97,6 +98,7 @@ func TestServiceSampling(t *testing.T) {
 }
 
 func TestServiceChecker(t *testing.T) {
+	t.Parallel()
 	t.Run("open failure retries with backoff", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			checker := &fakeChecker{}
@@ -161,6 +163,7 @@ func TestServiceChecker(t *testing.T) {
 }
 
 func TestServiceFindings(t *testing.T) {
+	t.Parallel()
 	t.Run("attributed by resource", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			checker := &fakeChecker{respond: func(rm *metricspb.ResourceMetrics) []weaver.Finding {
@@ -234,6 +237,7 @@ func sendFor(t *testing.T, svc *Service, d time.Duration, service string, metric
 }
 
 func TestServiceAbsent(t *testing.T) {
+	t.Parallel()
 	t.Run("metric stops while source continues, then reappears", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			svc := newService(t, openWith(&fakeChecker{}))
@@ -295,6 +299,7 @@ func TestServiceAbsent(t *testing.T) {
 }
 
 func TestServiceDisabled(t *testing.T) {
+	t.Parallel()
 	svc, err := New(Options{})
 	require.NoError(t, err)
 	assert.Nil(t, svc.Observer())

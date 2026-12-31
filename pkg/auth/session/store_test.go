@@ -31,6 +31,7 @@ func fooUser(name string) *v1alpha1.User {
 }
 
 func TestStore(t *testing.T) {
+	t.Parallel()
 	future := time.Now().Add(time.Hour)
 
 	t.Run("create then lookup", func(t *testing.T) {

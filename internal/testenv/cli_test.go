@@ -18,6 +18,7 @@ import (
 )
 
 func TestFindRepoRoot(t *testing.T) {
+	t.Parallel()
 	root, err := findRepoRoot()
 
 	require.NoError(t, err)
@@ -35,6 +36,7 @@ func TestFindRepoRootWithoutModule(t *testing.T) {
 }
 
 func TestLoadConfig(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	valid := filepath.Join(dir, "valid.yaml")
 	require.NoError(t, os.WriteFile(valid, []byte("http_listen_addr: 127.0.0.1:1\n"), 0o600))
@@ -53,6 +55,7 @@ func TestLoadConfig(t *testing.T) {
 }
 
 func TestApplyListenAddrs(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		cfg  *config.Config
@@ -83,6 +86,7 @@ func TestApplyListenAddrs(t *testing.T) {
 }
 
 func TestMoveStorageToRunDir(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		storage *config.StorageConfig
@@ -117,6 +121,7 @@ func TestMoveStorageToRunDir(t *testing.T) {
 }
 
 func TestSetPluginDefaults(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		storage *config.StorageConfig
@@ -146,6 +151,7 @@ func TestSetPluginDefaults(t *testing.T) {
 }
 
 func TestCLITErrorf(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	cli := &cliT{
 		ctx:    context.Background(),
@@ -161,6 +167,7 @@ func TestCLITErrorf(t *testing.T) {
 }
 
 func TestRunFailure(t *testing.T) {
+	t.Parallel()
 	ended := func(err error) *Environment {
 		e := &Environment{runDone: make(chan struct{}), runErr: err}
 		close(e.runDone)

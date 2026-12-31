@@ -10,6 +10,7 @@ import (
 )
 
 func TestIdentFromMAC(t *testing.T) {
+	t.Parallel()
 	provider, err := ident.IDFromMac(sha256.New(), "foo")
 	require.NoError(t, err)
 
