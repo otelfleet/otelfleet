@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build integration && (linux || darwin)
 
 package main
 

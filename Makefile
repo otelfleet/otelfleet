@@ -5,7 +5,7 @@ GITCOMMIT := $(shell git rev-parse --short HEAD)
 
 GO ?= go
 # Set any default go test build tags
-BUILDTAGS :=
+BUILDTAGS := 
 GO_TESTFLAGS := -race
 
 UI_DIST := pkg/services/ui/dist

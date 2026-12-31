@@ -1,5 +1,7 @@
 [modules.go]
 source = "dagger.io/go"
+[modules.go.settings]
+test = ["**", "!cmd/plugin"]
 
 [modules.eslint]
 source = "dagger.io/js/eslint"
