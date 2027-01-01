@@ -32,7 +32,8 @@ type T interface {
 type Environment struct {
 	cfg *config.Config
 
-	envCfg Config
+	envCfg     Config
+	httpClient *http.Client
 
 	srv atomic.Pointer[server.OtelFleet]
 
@@ -63,7 +64,13 @@ func New(t T, envCfg Config, cfg *config.Config, opts ...server.Option) *Environ
 	if err := cfg.Validate(); err != nil {
 		require.Fail(t, fmt.Sprintf("config validation failed : %s", err))
 	}
-	return &Environment{cfg: cfg, envCfg: envCfg, opts: opts, runDone: make(chan struct{})}
+	return &Environment{
+		cfg:        cfg,
+		envCfg:     envCfg,
+		opts:       opts,
+		runDone:    make(chan struct{}),
+		httpClient: &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone()},
+	}
 }
 
 func (e *Environment) Start(t T) {
@@ -118,6 +125,10 @@ func (e *Environment) Listeners() server.Listeners {
 	return e.srv.Load().Listeners()
 }
 
+func (e *Environment) HTTPClient() *http.Client {
+	return e.httpClient
+}
+
 func (e *Environment) HTTPURL() string {
 	return "http://" + e.Listeners().HTTP.String()
 }
@@ -130,7 +141,7 @@ func (e *Environment) OpAMPURL() string {
 // returns it encoded as <id>.<secret>, for the OpAMP X-Token header. The token
 // API rejects the request when the server has OIDC enabled.
 func (e *Environment) CreateBootstrapToken(ctx context.Context) (string, error) {
-	client := bootstrapconnect.NewTokenServiceClient(http.DefaultClient, e.HTTPURL())
+	client := bootstrapconnect.NewTokenServiceClient(e.HTTPClient(), e.HTTPURL())
 	resp, err := client.CreateToken(ctx, connect.NewRequest(&bootstrapv1alpha1.CreateTokenRequest{
 		TTL: durationpb.New(bootstrapTokenTTL),
 	}))
@@ -164,6 +175,7 @@ func (e *Environment) shutdown() <-chan struct{} {
 }
 
 func (e *Environment) Stop(ctx context.Context) error {
+	defer e.httpClient.CloseIdleConnections()
 	e.ca(contextutil.ErrShutdown)
 	select {
 	case <-ctx.Done():

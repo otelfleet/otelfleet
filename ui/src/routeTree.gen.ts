@@ -15,6 +15,7 @@ import { Route as ConfigRouteImport } from './routes/config'
 import { Route as DeploymentsRouteImport } from './routes/deployments'
 import { Route as LogsRouteImport } from './routes/logs'
 import { Route as MetricsRouteImport } from './routes/metrics'
+import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as TracesRouteImport } from './routes/traces'
 import { Route as ValidationRouteImport } from './routes/validation'
@@ -50,6 +51,11 @@ const LogsRoute = LogsRouteImport.update({
 const MetricsRoute = MetricsRouteImport.update({
   id: '/metrics',
   path: '/metrics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingRoute = OnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TokensRoute = TokensRouteImport.update({
@@ -90,6 +96,7 @@ export interface FileRoutesByFullPath {
   '/deployments': typeof DeploymentsRouteWithChildren
   '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
+  '/onboarding': typeof OnboardingRoute
   '/tokens': typeof TokensRouteWithChildren
   '/traces': typeof TracesRoute
   '/validation': typeof ValidationRoute
@@ -104,6 +111,7 @@ export interface FileRoutesByTo {
   '/deployments': typeof DeploymentsRouteWithChildren
   '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
+  '/onboarding': typeof OnboardingRoute
   '/tokens': typeof TokensRouteWithChildren
   '/traces': typeof TracesRoute
   '/validation': typeof ValidationRoute
@@ -119,6 +127,7 @@ export interface FileRoutesById {
   '/deployments': typeof DeploymentsRouteWithChildren
   '/logs': typeof LogsRoute
   '/metrics': typeof MetricsRoute
+  '/onboarding': typeof OnboardingRoute
   '/tokens': typeof TokensRouteWithChildren
   '/traces': typeof TracesRoute
   '/validation': typeof ValidationRoute
@@ -135,6 +144,7 @@ export interface FileRouteTypes {
     | '/deployments'
     | '/logs'
     | '/metrics'
+    | '/onboarding'
     | '/tokens'
     | '/traces'
     | '/validation'
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/deployments'
     | '/logs'
     | '/metrics'
+    | '/onboarding'
     | '/tokens'
     | '/traces'
     | '/validation'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/deployments'
     | '/logs'
     | '/metrics'
+    | '/onboarding'
     | '/tokens'
     | '/traces'
     | '/validation'
@@ -178,6 +190,7 @@ export interface RootRouteChildren {
   DeploymentsRoute: typeof DeploymentsRouteWithChildren
   LogsRoute: typeof LogsRoute
   MetricsRoute: typeof MetricsRoute
+  OnboardingRoute: typeof OnboardingRoute
   TokensRoute: typeof TokensRouteWithChildren
   TracesRoute: typeof TracesRoute
   ValidationRoute: typeof ValidationRoute
@@ -226,6 +239,13 @@ declare module '@tanstack/react-router' {
       path: '/metrics'
       fullPath: '/metrics'
       preLoaderRoute: typeof MetricsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding': {
+      id: '/onboarding'
+      path: '/onboarding'
+      fullPath: '/onboarding'
+      preLoaderRoute: typeof OnboardingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tokens': {
@@ -303,6 +323,7 @@ const rootRouteChildren: RootRouteChildren = {
   DeploymentsRoute: DeploymentsRouteWithChildren,
   LogsRoute: LogsRoute,
   MetricsRoute: MetricsRoute,
+  OnboardingRoute: OnboardingRoute,
   TokensRoute: TokensRouteWithChildren,
   TracesRoute: TracesRoute,
   ValidationRoute: ValidationRoute,
