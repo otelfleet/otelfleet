@@ -42,6 +42,7 @@ func embeddedPluginOf(kind string, cfg *config.StorageConfig) *config.StorageCon
 }
 
 func TestStorageConfigValidateEmbedded(t *testing.T) {
+	t.Parallel()
 	plugin := filepath.Join(t.TempDir(), "plugin")
 	writePlugin(t, plugin, 0o755)
 	file := &config.StorageConfigFilesystem{Path: "./kv"}
@@ -137,6 +138,7 @@ func TestStorageConfigPluginResolution(t *testing.T) {
 }
 
 func TestStorageConfigYAML(t *testing.T) {
+	t.Parallel()
 	t.Run("embedded plugins", func(t *testing.T) {
 		cfg := &config.Config{}
 		require.NoError(t, yaml.Unmarshal([]byte(`
@@ -173,6 +175,7 @@ storage:
 }
 
 func TestSanitizeGatewayDefaults(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name          string
 		cfg           config.Config
@@ -208,6 +211,7 @@ func TestSanitizeGatewayDefaults(t *testing.T) {
 }
 
 func TestAuthConfig(t *testing.T) {
+	t.Parallel()
 	t.Run("sanitize defaults scopes", func(t *testing.T) {
 		cfg := &config.OIDCConfig{}
 		cfg.Sanitize()
@@ -346,8 +350,18 @@ func TestValidationConfig(t *testing.T) {
 		v := &config.ValidationConfig{}
 		v.Sanitize()
 		require.NoError(t, v.Validate())
-		assert.Equal(t, plugin, v.Plugin())
-		assert.True(t, filepath.IsAbs(v.Plugin()))
+		assert.Equal(t, plugin, v.Plugin)
+		assert.True(t, filepath.IsAbs(v.Plugin))
+	})
+
+	t.Run("explicit plugin path kept", func(t *testing.T) {
+		plugin := filepath.Join(t.TempDir(), "custom")
+		writePlugin(t, plugin, 0o755)
+		var cfg config.Config
+		require.NoError(t, yaml.Unmarshal([]byte("validation:\n  plugin: "+plugin+"\n"), &cfg))
+		cfg.Sanitize()
+		require.NoError(t, cfg.Validation.Validate())
+		assert.Equal(t, plugin, cfg.Validation.Plugin)
 	})
 
 	t.Run("missing plugin fails", func(t *testing.T) {
@@ -393,6 +407,7 @@ func TestValidationConfig(t *testing.T) {
 }
 
 func TestOpAMPConfig(t *testing.T) {
+	t.Parallel()
 	t.Run("defaults", func(t *testing.T) {
 		cfg := &config.Config{}
 		cfg.Sanitize()

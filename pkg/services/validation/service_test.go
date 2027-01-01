@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/grafana/dskit/services"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metricspb "go.opentelemetry.io/proto/otlp/metrics/v1"
@@ -17,6 +18,7 @@ import (
 )
 
 func TestServiceSampling(t *testing.T) {
+	t.Parallel()
 	t.Run("one check per source per interval", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			checker := &fakeChecker{}
@@ -97,6 +99,7 @@ func TestServiceSampling(t *testing.T) {
 }
 
 func TestServiceChecker(t *testing.T) {
+	t.Parallel()
 	t.Run("open failure retries with backoff", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			checker := &fakeChecker{}
@@ -137,6 +140,127 @@ func TestServiceChecker(t *testing.T) {
 		})
 	})
 
+	t.Run("exited checker is closed and reopened with backoff", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			opened := make(chan *fakeChecker, 4)
+			svc := newService(t, func(ctx context.Context, onFinding func(weaver.Finding)) (Checker, error) {
+				c := &fakeChecker{exited: make(chan struct{})}
+				opened <- c
+				return openWith(c)(ctx, onFinding)
+			})
+			startService(t, svc)
+			synctest.Wait()
+
+			first := <-opened
+			close(first.exited)
+			synctest.Wait()
+			assert.True(t, first.closed.Load())
+			st := getStatus(t, svc)
+			assert.Equal(t, v1alpha1.CheckerState_CHECKER_STATE_STARTING, st.GetState())
+			assert.Empty(t, st.GetWeaverVersion())
+
+			time.Sleep(openMinBackoff - time.Millisecond)
+			assert.Empty(t, opened)
+			time.Sleep(openMinBackoff + time.Millisecond)
+			synctest.Wait()
+			require.Len(t, opened, 1)
+			assert.Equal(t, v1alpha1.CheckerState_CHECKER_STATE_RUNNING, getStatus(t, svc).GetState())
+
+			// an immediate exit doubles the delay
+			close((<-opened).exited)
+			time.Sleep(2*openMinBackoff - time.Millisecond)
+			assert.Empty(t, opened)
+			time.Sleep(2*openMinBackoff + time.Millisecond)
+			synctest.Wait()
+			require.Len(t, opened, 1)
+
+			// a long run resets the delay
+			third := <-opened
+			time.Sleep(openMaxBackoff)
+			close(third.exited)
+			time.Sleep(2 * openMinBackoff)
+			synctest.Wait()
+			require.Len(t, opened, 1)
+
+			svc.Observe(metricsExport(t, "foo", "a"), "")
+			synctest.Wait()
+			assert.Equal(t, []string{"foo"}, (<-opened).checkedServices())
+		})
+	})
+
+	t.Run("batch queued before the checker exits is skipped", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			block := make(chan struct{})
+			checker := &fakeChecker{block: block, exited: make(chan struct{})}
+			var calls atomic.Int32
+			svc := newService(t, func(ctx context.Context, onFinding func(weaver.Finding)) (Checker, error) {
+				if calls.Add(1) > 1 {
+					return nil, errWeaver
+				}
+				return openWith(checker)(ctx, onFinding)
+			})
+			startService(t, svc)
+			synctest.Wait()
+
+			svc.Observe(metricsExport(t, "foo", "a"), "")
+			synctest.Wait()
+			svc.Observe(metricsExport(t, "bar", "a"), "")
+			synctest.Wait()
+			close(checker.exited)
+			synctest.Wait()
+			close(block)
+			synctest.Wait()
+
+			assert.Equal(t, []string{"foo"}, checker.checkedServices())
+			assert.Equal(t, uint64(1), getStatus(t, svc).GetCheckSkipped())
+		})
+	})
+
+	t.Run("stop closes the checker", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			checker := &fakeChecker{}
+			svc := newService(t, openWith(checker))
+			require.NoError(t, services.StartAndAwaitRunning(context.Background(), svc))
+			synctest.Wait()
+
+			require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc))
+			assert.True(t, checker.closed.Load())
+		})
+	})
+
+	t.Run("close error of a live checker fails the service", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			checker := &fakeChecker{closeErr: errClose}
+			svc := newService(t, openWith(checker))
+			require.NoError(t, services.StartAndAwaitRunning(context.Background(), svc))
+			synctest.Wait()
+
+			assert.Error(t, services.StopAndAwaitTerminated(context.Background(), svc))
+			assert.ErrorIs(t, svc.FailureCase(), errClose)
+		})
+	})
+
+	t.Run("checker exiting while stopping does not fail the service", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			drain := make(chan struct{})
+			checker := &fakeChecker{drain: drain, exited: make(chan struct{}), closeErr: errClose}
+			svc := newService(t, openWith(checker))
+			require.NoError(t, services.StartAndAwaitRunning(context.Background(), svc))
+			synctest.Wait()
+			svc.Observe(metricsExport(t, "foo", "a"), "")
+			synctest.Wait()
+
+			// the in-flight check holds stopping while the checker exits
+			svc.StopAsync()
+			synctest.Wait()
+			close(checker.exited)
+			close(drain)
+
+			require.NoError(t, svc.AwaitTerminated(context.Background()))
+			assert.True(t, checker.closed.Load())
+		})
+	})
+
 	t.Run("check error counts and leaves the index unchanged", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			checker := &fakeChecker{
@@ -161,6 +285,7 @@ func TestServiceChecker(t *testing.T) {
 }
 
 func TestServiceFindings(t *testing.T) {
+	t.Parallel()
 	t.Run("attributed by resource", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			checker := &fakeChecker{respond: func(rm *metricspb.ResourceMetrics) []weaver.Finding {
@@ -234,6 +359,7 @@ func sendFor(t *testing.T, svc *Service, d time.Duration, service string, metric
 }
 
 func TestServiceAbsent(t *testing.T) {
+	t.Parallel()
 	t.Run("metric stops while source continues, then reappears", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			svc := newService(t, openWith(&fakeChecker{}))
@@ -295,6 +421,7 @@ func TestServiceAbsent(t *testing.T) {
 }
 
 func TestServiceDisabled(t *testing.T) {
+	t.Parallel()
 	svc, err := New(Options{})
 	require.NoError(t, err)
 	assert.Nil(t, svc.Observer())

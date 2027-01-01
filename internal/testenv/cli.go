@@ -125,7 +125,7 @@ func run(parent context.Context, configPath, pluginsDir string) error {
 	if configPath == "" {
 		moveStorageToRunDir(cfg.StorageConfig, runDir)
 	}
-	setPluginDefaults(cfg.StorageConfig, pluginsDir)
+	setPluginDefaults(cfg, pluginsDir)
 
 	logPath := filepath.Join(runDir, "otelfleet.log")
 	logFile, err := os.Create(logPath)
@@ -231,14 +231,18 @@ func moveStorageToRunDir(storage *config.StorageConfig, runDir string) {
 	}
 }
 
-func setPluginDefaults(storage *config.StorageConfig, pluginsDir string) {
-	if storage.Embedded == nil {
+func setPluginDefaults(cfg *config.Config, pluginsDir string) {
+	if cfg.Validation != nil && cfg.Validation.Plugin == "" {
+		cfg.Validation.Plugin = filepath.Join(pluginsDir, "plugin_weaver")
+	}
+	embedded := cfg.StorageConfig.Embedded
+	if embedded == nil {
 		return
 	}
 	for kind, plugin := range map[string]*config.StorageConfigPlugin{
-		"metrics": storage.Embedded.Metrics,
-		"logs":    storage.Embedded.Logs,
-		"traces":  storage.Embedded.Traces,
+		"metrics": embedded.Metrics,
+		"logs":    embedded.Logs,
+		"traces":  embedded.Traces,
 	} {
 		if plugin != nil && plugin.Plugin == "" {
 			plugin.Plugin = filepath.Join(pluginsDir, "plugin_"+kind)

@@ -162,6 +162,7 @@ func get(t *testing.T, srv *httptest.Server, path string, header http.Header) *h
 }
 
 func TestServiceProxy(t *testing.T) {
+	t.Parallel()
 	fake := newFakePlugin(t)
 	_, srv := startService(t, plugin.KindMetrics, fake)
 
@@ -230,6 +231,7 @@ func TestServiceProxy(t *testing.T) {
 }
 
 func TestServiceStopped(t *testing.T) {
+	t.Parallel()
 	fake := newFakePlugin(t)
 	s, srv := startService(t, plugin.KindMetrics, fake)
 	require.NoError(t, services.StopAndAwaitTerminated(context.Background(), s))
@@ -240,6 +242,7 @@ func TestServiceStopped(t *testing.T) {
 }
 
 func TestServicePluginExit(t *testing.T) {
+	t.Parallel()
 	fake := newFakePlugin(t)
 	s, _ := startService(t, plugin.KindMetrics, fake)
 	close(fake.exitedC)
@@ -248,6 +251,7 @@ func TestServicePluginExit(t *testing.T) {
 }
 
 func TestServiceDisabled(t *testing.T) {
+	t.Parallel()
 	for kind, paths := range map[plugin.Kind][]string{
 		plugin.KindMetrics: {"/prometheus/-/healthy", "/prometheus/api/v1/query", "/prometheus/api/v1/status/buildinfo"},
 		plugin.KindLogs:    {"/victorialogs/-/healthy", "/victorialogs/select/logsql/query", "/victorialogs/select/logsql/field_names"},
@@ -276,6 +280,7 @@ func postForm(t *testing.T, srv *httptest.Server, path string, form url.Values) 
 }
 
 func TestServicePrefixedProxy(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		kind       plugin.Kind
 		prefix     string
@@ -370,6 +375,7 @@ func TestServicePrefixedProxy(t *testing.T) {
 }
 
 func TestServiceLogsQueryLimit(t *testing.T) {
+	t.Parallel()
 	fake := newFakePlugin(t)
 	_, srv := startService(t, plugin.KindLogs, fake)
 	const route = "/victorialogs/select/logsql/query"
@@ -420,6 +426,7 @@ func TestServiceLogsQueryLimit(t *testing.T) {
 }
 
 func TestServiceIngest(t *testing.T) {
+	t.Parallel()
 	fake := newFakePlugin(t)
 	s, _ := startService(t, plugin.KindMetrics, fake)
 

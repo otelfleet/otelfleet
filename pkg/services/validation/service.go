@@ -37,6 +37,8 @@ const (
 type Checker interface {
 	weaver.Checker
 	Version(ctx context.Context) (string, error)
+	// Exited is closed when the checker can no longer check.
+	Exited() <-chan struct{}
 }
 
 type OpenChecker func(ctx context.Context, onFinding func(weaver.Finding)) (Checker, error)
@@ -136,15 +138,26 @@ func (s *Service) running(ctx context.Context) error {
 	b := backoff.New(ctx, backoff.Config{MinBackoff: openMinBackoff, MaxBackoff: openMaxBackoff})
 	for b.Ongoing() {
 		c, err := s.OpenChecker(ctx, s.onFinding)
-		if err == nil {
-			s.publish(ctx, c)
-			break
+		if err != nil {
+			s.Logger.Warn("opening weaver checker", "err", err, "retries", b.NumRetries())
+			s.setLastError(err)
+			b.Wait()
+			continue
 		}
-		s.Logger.Warn("opening weaver checker", "err", err, "retries", b.NumRetries())
-		s.setLastError(err)
+		s.publish(ctx, c)
+		opened := time.Now()
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-c.Exited():
+		}
+		s.Logger.Warn("weaver checker exited")
+		s.discard(c)
+		if time.Since(opened) >= openMaxBackoff {
+			b.Reset()
+		}
 		b.Wait()
 	}
-	<-ctx.Done()
 	return nil
 }
 
@@ -158,11 +171,29 @@ func (s *Service) publish(ctx context.Context, c Checker) {
 	s.checker, s.version = c, version
 }
 
+func (s *Service) discard(c Checker) {
+	s.statusMu.Lock()
+	s.checker, s.version = nil, ""
+	s.statusMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+	defer cancel()
+	if err := c.Close(ctx); err != nil {
+		s.Logger.Debug("closing exited weaver checker", "err", err)
+	}
+}
+
 func (s *Service) stopping(error) error {
 	s.workers.Wait()
 	c := s.loadChecker()
 	if c == nil {
 		return nil
+	}
+	select {
+	case <-c.Exited():
+		s.discard(c)
+		return nil
+	default:
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
 	defer cancel()
@@ -251,9 +282,14 @@ func (s *Service) runChecks(ctx context.Context) {
 }
 
 func (s *Service) check(ctx context.Context, b checkBatch) {
+	checker := s.loadChecker()
+	if checker == nil {
+		s.checkSkipped.Add(1)
+		return
+	}
 	started := time.Now()
 	checkCtx, cancel := context.WithTimeout(ctx, checkTimeout)
-	err := s.loadChecker().CheckMetrics(checkCtx, b.req)
+	err := checker.CheckMetrics(checkCtx, b.req)
 	cancel()
 	if ctx.Err() != nil {
 		return

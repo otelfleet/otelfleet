@@ -12,6 +12,7 @@ import (
 )
 
 func TestFromContext(t *testing.T) {
+	t.Parallel()
 	t.Run("no logger set returns a discard logger", func(t *testing.T) {
 		l := logutil.FromContext(context.Background())
 

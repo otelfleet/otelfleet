@@ -9,6 +9,7 @@ import (
 )
 
 func TestLogWriter(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		writes []string
@@ -18,6 +19,11 @@ func TestLogWriter(t *testing.T) {
 			name:   "victoria json",
 			writes: []string{`{"ts":"2026-01-02T03:04:05.000Z","level":"warn","caller":"lib/x.go:1","msg":"disk low"}`, "\n"},
 			want:   []string{"level=WARN", `msg="disk low"`, "caller=lib/x.go:1", "time=2026-01-02T03:04:05.000Z"},
+		},
+		{
+			name:   "slog json",
+			writes: []string{`{"time":"2026-01-02T03:04:05Z","level":"INFO","msg":"foo","stderr":"loading registry"}` + "\n"},
+			want:   []string{"time=2026-01-02T03:04:05.000Z level=INFO msg=foo stderr=\"loading registry\"\n"},
 		},
 		{
 			name:   "hclog json",
@@ -37,7 +43,7 @@ func TestLogWriter(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			w := newLogWriter(slog.New(slog.NewTextHandler(&out, nil)))
+			w := newLogWriter(slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug})))
 			for _, chunk := range tc.writes {
 				_, err := w.Write([]byte(chunk))
 				assert.NoError(t, err)

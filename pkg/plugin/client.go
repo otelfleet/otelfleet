@@ -35,6 +35,7 @@ type Client struct {
 	protocol goplugin.ClientProtocol
 	rpc      pluginv1alpha1.PluginClient
 	exitedC  <-chan struct{}
+	version  string
 }
 
 func Open(ctx context.Context, opts Options) (*Client, error) {
@@ -73,7 +74,8 @@ func (c *Client) start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("start %s plugin: %w", c.Kind, err)
 	}
-	c.Logger.With("version", resp.GetVersion()).Info("plugin started")
+	c.version = resp.GetVersion()
+	c.Logger.With("version", c.version).Info("plugin started")
 	return nil
 }
 
@@ -116,6 +118,11 @@ func (c *Client) Transport() http.RoundTripper {
 
 func (c *Client) Exited() <-chan struct{} {
 	return c.exitedC
+}
+
+// Version is the version the plugin reported on start.
+func (c *Client) Version() string {
+	return c.version
 }
 
 func (c *Client) Ping() error {

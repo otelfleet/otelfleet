@@ -18,6 +18,7 @@ import (
 )
 
 func TestReconnectGraceRun(t *testing.T) {
+	t.Parallel()
 	stale := testStartedAt.Add(-time.Hour)
 
 	t.Run("stale -> disconnected", func(t *testing.T) {

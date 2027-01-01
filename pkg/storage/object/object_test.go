@@ -20,6 +20,7 @@ import (
 )
 
 func TestProtoStorage(t *testing.T) {
+	t.Parallel()
 	db, err := pebble.Open("", &pebble.Options{
 		FS: vfs.NewMem(),
 	})

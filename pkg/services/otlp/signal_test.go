@@ -214,6 +214,7 @@ func post(t *testing.T, srv *httptest.Server, path, contentType, encoding string
 }
 
 func TestSignalHTTP(t *testing.T) {
+	t.Parallel()
 	for _, sc := range signalCases {
 		t.Run(sc.name, func(t *testing.T) {
 			pb, err := proto.Marshal(sc.request)
@@ -271,6 +272,7 @@ func TestSignalHTTP(t *testing.T) {
 }
 
 func TestSignalGRPC(t *testing.T) {
+	t.Parallel()
 	for _, sc := range signalCases {
 		t.Run(sc.name, func(t *testing.T) {
 			sink := &recordingIngester{}
@@ -286,6 +288,7 @@ func TestSignalGRPC(t *testing.T) {
 }
 
 func TestSignalIngestStatus(t *testing.T) {
+	t.Parallel()
 	for _, sc := range signalCases {
 		pb, err := proto.Marshal(sc.request)
 		require.NoError(t, err)
@@ -330,6 +333,7 @@ func (r *recordingObserver) observed() ([][]byte, []string) {
 }
 
 func TestMetricsObserver(t *testing.T) {
+	t.Parallel()
 	req := metricsRequest()
 	pb, err := proto.Marshal(req)
 	require.NoError(t, err)

@@ -368,22 +368,23 @@ func (s *StorageConfigPlugin) validate(kind string) error {
 	if s.Retention < minPluginRetention {
 		return fmt.Errorf("retention must be at least %s, got %s", minPluginRetention, s.Retention)
 	}
-	if err := s.resolvePlugin(kind); err != nil {
+	plugin, err := resolvePlugin(s.Plugin, kind)
+	if err != nil {
 		return err
 	}
+	s.Plugin = plugin
 	return checkExecutable(s.Plugin)
 }
 
-func (s *StorageConfigPlugin) resolvePlugin(kind string) error {
-	if s.Plugin != "" {
-		return nil
+func resolvePlugin(path, kind string) (string, error) {
+	if path != "" {
+		return path, nil
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return fmt.Errorf("resolve plugin: %w", err)
+		return "", fmt.Errorf("resolve plugin: %w", err)
 	}
-	s.Plugin = filepath.Join(cwd, "plugins", "plugin_"+kind)
-	return nil
+	return filepath.Join(cwd, "plugins", "plugin_"+kind), nil
 }
 
 func checkExecutable(path string) error {
@@ -403,8 +404,7 @@ type ValidationConfig struct {
 	SampleInterval time.Duration `yaml:"sample_interval"`
 	AbsentAfter    time.Duration `yaml:"absent_after"`
 	CacheDir       string        `yaml:"cache_dir"`
-
-	plugin string
+	Plugin         string        `yaml:"plugin,omitempty"`
 }
 
 func (v *ValidationConfig) Sanitize() {
@@ -419,7 +419,8 @@ func (v *ValidationConfig) Sanitize() {
 	}
 }
 
-// Validate resolves the plugin to <cwd>/plugins/plugin_weaver.
+// Validate resolves an empty Plugin to <cwd>/plugins/plugin_weaver
+// and stores it back, so a later chdir does not change it.
 func (v *ValidationConfig) Validate() error {
 	if v.SampleInterval < minSampleInterval {
 		return fmt.Errorf("sample_interval must be at least %s, got %s", minSampleInterval, v.SampleInterval)
@@ -427,16 +428,12 @@ func (v *ValidationConfig) Validate() error {
 	if v.AbsentAfter < 2*v.SampleInterval {
 		return fmt.Errorf("absent_after must be at least 2 × sample_interval (%s), got %s", 2*v.SampleInterval, v.AbsentAfter)
 	}
-	cwd, err := os.Getwd()
+	plugin, err := resolvePlugin(v.Plugin, "weaver")
 	if err != nil {
-		return fmt.Errorf("resolve plugin: %w", err)
+		return err
 	}
-	v.plugin = filepath.Join(cwd, "plugins", "plugin_weaver")
-	return checkExecutable(v.plugin)
-}
-
-func (v *ValidationConfig) Plugin() string {
-	return v.plugin
+	v.Plugin = plugin
+	return checkExecutable(v.Plugin)
 }
 
 type StorageConfigClient struct {

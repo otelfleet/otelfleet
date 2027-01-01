@@ -6,18 +6,23 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/hashicorp/go-hclog"
 )
 
-// pluginLogLine holds the Victoria logger keys and go-plugin's hclog JSON keys.
+// pluginLogLine holds the Victoria logger, slog and go-plugin hclog JSON keys.
 type pluginLogLine struct {
 	Timestamp time.Time `json:"ts"`
 	Level     string    `json:"level"`
 	Caller    string    `json:"caller"`
 	Msg       string    `json:"msg"`
+
+	SlogTimestamp time.Time `json:"time"`
 
 	HCLogTimestamp time.Time `json:"@timestamp"`
 	HCLogLevel     string    `json:"@level"`
@@ -29,8 +34,29 @@ func (l *pluginLogLine) normalize() {
 		l.Timestamp, l.Level, l.Msg = l.HCLogTimestamp, l.HCLogLevel, l.HCLogMsg
 	}
 	if l.Timestamp.IsZero() {
+		l.Timestamp = l.SlogTimestamp
+	}
+	if l.Timestamp.IsZero() {
 		l.Timestamp = time.Now()
 	}
+}
+
+var pluginLogKeys = []string{"ts", "time", "level", "caller", "msg", "@timestamp", "@level", "@message"}
+
+// extraAttrs returns the fields of line that pluginLogLine does not hold, sorted by key.
+func extraAttrs(line []byte) []slog.Attr {
+	var fields map[string]any
+	if err := json.Unmarshal(line, &fields); err != nil {
+		return nil
+	}
+	for _, k := range pluginLogKeys {
+		delete(fields, k)
+	}
+	attrs := make([]slog.Attr, 0, len(fields))
+	for _, k := range slices.Sorted(maps.Keys(fields)) {
+		attrs = append(attrs, slog.Any(k, fields[k]))
+	}
+	return attrs
 }
 
 // logWriter decodes the plugin's JSON log lines into slog records.
@@ -84,11 +110,12 @@ func (w *logWriter) logLine(line []byte) {
 	if entry.Caller != "" {
 		r.AddAttrs(slog.String("caller", entry.Caller))
 	}
+	r.AddAttrs(extraAttrs(line)...)
 	_ = w.logger.Handler().Handle(context.Background(), r)
 }
 
 func pluginLogLevel(level string) slog.Level {
-	switch level {
+	switch strings.ToLower(level) {
 	case "info":
 		return slog.LevelInfo
 	case "warn":

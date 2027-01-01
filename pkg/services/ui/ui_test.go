@@ -27,6 +27,7 @@ func newTestService(t *testing.T, cfg *config.UIConfig, assets fstest.MapFS) *UI
 const testIndex = `<html><head></head><body><div id="root"></div></body></html>`
 
 func TestServesIndexVerbatim(t *testing.T) {
+	t.Parallel()
 	assets := fstest.MapFS{"index.html": {Data: []byte(testIndex)}}
 	u := newTestService(t, &config.UIConfig{}, assets)
 
@@ -39,6 +40,7 @@ func TestServesIndexVerbatim(t *testing.T) {
 }
 
 func TestSetsContentSecurityPolicy(t *testing.T) {
+	t.Parallel()
 	assets := fstest.MapFS{
 		"index.html":    {Data: []byte(testIndex)},
 		"assets/app.js": {Data: []byte("console.log(1)")},
@@ -55,6 +57,7 @@ func TestSetsContentSecurityPolicy(t *testing.T) {
 }
 
 func TestSPAFallbackServesIndex(t *testing.T) {
+	t.Parallel()
 	assets := fstest.MapFS{
 		"index.html":    {Data: []byte(testIndex)},
 		"assets/app.js": {Data: []byte("console.log(1)")},
@@ -79,6 +82,7 @@ func TestSPAFallbackServesIndex(t *testing.T) {
 // When Upstream is set (standalone UI), non-UI paths are proxied to the control
 // plane while UI paths keep serving the embedded assets.
 func TestStandaloneProxiesAPIPathsToUpstream(t *testing.T) {
+	t.Parallel()
 	var proxied string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		proxied = r.URL.Path

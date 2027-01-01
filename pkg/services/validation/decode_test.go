@@ -14,6 +14,7 @@ import (
 )
 
 func TestDecodeMetrics(t *testing.T) {
+	t.Parallel()
 	pb := metricsExport(t, "foo", "a")
 	compress := func(newWriter func(io.Writer) io.WriteCloser) []byte {
 		var buf bytes.Buffer

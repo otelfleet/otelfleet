@@ -17,6 +17,7 @@ import (
 )
 
 func TestBaseKV(t *testing.T) {
+	t.Parallel()
 	drivers := map[string]func(t *testing.T) kv.BaseKV{
 		"pebble": func(t *testing.T) kv.BaseKV {
 			db, err := pebble.Open("", &pebble.Options{FS: vfs.NewMem()})

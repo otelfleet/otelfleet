@@ -8,6 +8,7 @@ import (
 )
 
 func TestNewLoggerWithWriterFiltersByLevel(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		level   string
 		dropped []string

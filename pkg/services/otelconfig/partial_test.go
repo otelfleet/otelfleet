@@ -16,6 +16,7 @@ func mapKeys[T any](in map[string]T) []string {
 }
 
 func TestPartial(t *testing.T) {
+	t.Parallel()
 	t.Run("conversion", func(t *testing.T) {
 		config := `receivers:
   foo:
@@ -68,6 +69,7 @@ func mustPartial(t *testing.T, config string) otelconfig.Partial {
 }
 
 func TestMergePartial(t *testing.T) {
+	t.Parallel()
 	t.Run("disjoint", func(t *testing.T) {
 		merged := otelconfig.MergePartial(
 			mustPartial(t, "receivers: {foo: }\nextensions: {health: }"),

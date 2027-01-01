@@ -17,6 +17,7 @@ var (
 )
 
 func TestIndex(t *testing.T) {
+	t.Parallel()
 	t.Run("dedup ignores attribute values", func(t *testing.T) {
 		x := newIndex(10, 3*sampleInterval, resolvedTTL)
 		x.upsert(foo, undefinedEnumVariant("foo", "a", "7"), OriginWeaver, t0)
@@ -126,6 +127,7 @@ func TestIndex(t *testing.T) {
 }
 
 func TestTrackerEviction(t *testing.T) {
+	t.Parallel()
 	tr := newTracker(sampleInterval, absentAfter, 2)
 	tr.observe(foo, []string{"a"}, t0)
 	tr.observe(bar, []string{"a"}, t0.Add(time.Second))

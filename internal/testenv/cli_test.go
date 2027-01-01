@@ -18,6 +18,7 @@ import (
 )
 
 func TestFindRepoRoot(t *testing.T) {
+	t.Parallel()
 	root, err := findRepoRoot()
 
 	require.NoError(t, err)
@@ -35,6 +36,7 @@ func TestFindRepoRootWithoutModule(t *testing.T) {
 }
 
 func TestLoadConfig(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	valid := filepath.Join(dir, "valid.yaml")
 	require.NoError(t, os.WriteFile(valid, []byte("http_listen_addr: 127.0.0.1:1\n"), 0o600))
@@ -53,6 +55,7 @@ func TestLoadConfig(t *testing.T) {
 }
 
 func TestApplyListenAddrs(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		cfg  *config.Config
@@ -83,6 +86,7 @@ func TestApplyListenAddrs(t *testing.T) {
 }
 
 func TestMoveStorageToRunDir(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		storage *config.StorageConfig
@@ -117,35 +121,67 @@ func TestMoveStorageToRunDir(t *testing.T) {
 }
 
 func TestSetPluginDefaults(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
-		name    string
-		storage *config.StorageConfig
-		want    *config.StorageConfig
+		name string
+		cfg  *config.Config
+		want *config.Config
 	}{
 		{
-			name: "empty plugins are filled and set ones are kept",
-			storage: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
-				Metrics: &config.StorageConfigPlugin{},
-				Logs:    &config.StorageConfigPlugin{Plugin: "/foo/plugin"},
-			}},
-			want: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
-				Metrics: &config.StorageConfigPlugin{Plugin: "/plugins/plugin_metrics"},
-				Logs:    &config.StorageConfigPlugin{Plugin: "/foo/plugin"},
-			}},
+			name: "empty plugins are filled",
+			cfg: &config.Config{
+				StorageConfig: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
+					Metrics: &config.StorageConfigPlugin{},
+				}},
+				Validation: &config.ValidationConfig{},
+			},
+			want: &config.Config{
+				StorageConfig: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
+					Metrics: &config.StorageConfigPlugin{Plugin: "/plugins/plugin_metrics"},
+				}},
+				Validation: &config.ValidationConfig{Plugin: "/plugins/plugin_weaver"},
+			},
 		},
 		{
-			name:    "no embedded storage",
-			storage: &config.StorageConfig{File: &config.StorageConfigFilesystem{Path: "foo"}},
-			want:    &config.StorageConfig{File: &config.StorageConfigFilesystem{Path: "foo"}},
+			name: "set plugins are kept",
+			cfg: &config.Config{
+				StorageConfig: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
+					Logs: &config.StorageConfigPlugin{Plugin: "/foo/plugin"},
+				}},
+				Validation: &config.ValidationConfig{Plugin: "/bar/plugin"},
+			},
+			want: &config.Config{
+				StorageConfig: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
+					Logs: &config.StorageConfigPlugin{Plugin: "/foo/plugin"},
+				}},
+				Validation: &config.ValidationConfig{Plugin: "/bar/plugin"},
+			},
+		},
+		{
+			name: "validation without embedded storage",
+			cfg: &config.Config{
+				StorageConfig: &config.StorageConfig{},
+				Validation:    &config.ValidationConfig{},
+			},
+			want: &config.Config{
+				StorageConfig: &config.StorageConfig{},
+				Validation:    &config.ValidationConfig{Plugin: "/plugins/plugin_weaver"},
+			},
+		},
+		{
+			name: "disabled plugins stay disabled",
+			cfg:  &config.Config{StorageConfig: &config.StorageConfig{}},
+			want: &config.Config{StorageConfig: &config.StorageConfig{}},
 		},
 	} {
-		setPluginDefaults(tc.storage, "/plugins")
+		setPluginDefaults(tc.cfg, "/plugins")
 
-		assert.Equal(t, tc.want, tc.storage, tc.name)
+		assert.Equal(t, tc.want, tc.cfg, tc.name)
 	}
 }
 
 func TestCLITErrorf(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	cli := &cliT{
 		ctx:    context.Background(),
@@ -161,6 +197,7 @@ func TestCLITErrorf(t *testing.T) {
 }
 
 func TestRunFailure(t *testing.T) {
+	t.Parallel()
 	ended := func(err error) *Environment {
 		e := &Environment{runDone: make(chan struct{}), runErr: err}
 		close(e.runDone)

@@ -18,6 +18,7 @@ import (
 )
 
 func TestTokenService(t *testing.T) {
+	t.Parallel()
 	newService := func(t *testing.T) *AuthService {
 		return NewAuthService(gatewayURL, nil, newSessionStore(t), newTokenStore(t))
 	}

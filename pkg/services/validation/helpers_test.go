@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,7 +28,10 @@ const (
 	absentAfter    = 10 * time.Minute
 )
 
-var errWeaver = errors.New("weaver failed")
+var (
+	errWeaver = errors.New("weaver failed")
+	errClose  = errors.New("close failed")
+)
 
 func testConfig() *config.ValidationConfig {
 	return &config.ValidationConfig{
@@ -36,7 +40,7 @@ func testConfig() *config.ValidationConfig {
 	}
 }
 
-// fakeChecker calls onFinding before CheckMetrics returns, as weaver.CLI does.
+// fakeChecker calls onFinding before CheckMetrics returns, as weaver.Client does.
 type fakeChecker struct {
 	onFinding func(weaver.Finding)
 
@@ -44,14 +48,22 @@ type fakeChecker struct {
 	respond  func(*metricspb.ResourceMetrics) []weaver.Finding
 	err      error
 	block    chan struct{}
+	drain    chan struct{}
 	requests []*colmetricspb.ExportMetricsServiceRequest
+
+	exited   chan struct{}
+	closed   atomic.Bool
+	closeErr error
 }
 
 func (f *fakeChecker) CheckMetrics(ctx context.Context, req *colmetricspb.ExportMetricsServiceRequest) error {
 	f.mu.Lock()
 	f.requests = append(f.requests, proto.Clone(req).(*colmetricspb.ExportMetricsServiceRequest))
-	block, respond, err := f.block, f.respond, f.err
+	block, drain, respond, err := f.block, f.drain, f.respond, f.err
 	f.mu.Unlock()
+	if drain != nil {
+		<-drain
+	}
 	if block != nil {
 		select {
 		case <-block:
@@ -72,7 +84,12 @@ func (f *fakeChecker) CheckMetrics(ctx context.Context, req *colmetricspb.Export
 	return nil
 }
 
-func (f *fakeChecker) Close(context.Context) error { return nil }
+func (f *fakeChecker) Close(context.Context) error {
+	f.closed.Store(true)
+	return f.closeErr
+}
+
+func (f *fakeChecker) Exited() <-chan struct{} { return f.exited }
 
 func (f *fakeChecker) Version(context.Context) (string, error) { return "0.28.0", nil }
 

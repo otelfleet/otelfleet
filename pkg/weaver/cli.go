@@ -33,7 +33,6 @@ type CLIOptions struct {
 	AdvicePolicies string
 	WeaverConfig   string
 	CacheDir       string
-	OnFinding      func(Finding)
 	Logger         *slog.Logger
 }
 
@@ -44,26 +43,21 @@ func (o CLIOptions) validate() error {
 			errs = append(errs, fmt.Errorf("%s is required", name))
 		}
 	}
-	if o.OnFinding == nil {
-		errs = append(errs, errors.New("OnFinding is required"))
-	}
 	return errors.Join(errs...)
 }
 
-// CLI runs one weaver live-check process per CheckMetrics call.
+// CLI runs one weaver live-check process per check.
 type CLI struct {
 	CLIOptions
 	configPath string
 	env        []string
+	check      func(ctx context.Context, samples []sample, resources []map[string]string) ([]Finding, error)
 	sem        chan struct{}
-	emitMu     sync.Mutex
 
 	closeMu  sync.Mutex
 	closed   bool
 	inflight sync.WaitGroup
 }
-
-var _ Checker = (*CLI)(nil)
 
 // NewCLI writes CacheDir/.weaver.toml and runs weaver once with no samples.
 func NewCLI(ctx context.Context, opts CLIOptions) (*CLI, error) {
@@ -108,6 +102,7 @@ func NewCLI(ctx context.Context, opts CLIOptions) (*CLI, error) {
 		env:        childEnv(os.Environ(), opts.CacheDir),
 		sem:        make(chan struct{}, maxConcurrent),
 	}
+	c.check = c.liveCheck
 	if err := os.WriteFile(c.configPath, config, 0o600); err != nil {
 		return nil, err
 	}
@@ -146,11 +141,11 @@ func (c *CLI) Version(ctx context.Context) (string, error) {
 	return strings.TrimPrefix(strings.TrimSpace(string(out)), "weaver "), nil
 }
 
-func (c *CLI) CheckMetrics(ctx context.Context, req *colmetricspb.ExportMetricsServiceRequest) error {
+func (c *CLI) Check(ctx context.Context, req *colmetricspb.ExportMetricsServiceRequest) ([]Finding, error) {
 	c.closeMu.Lock()
 	if c.closed {
 		c.closeMu.Unlock()
-		return errClosed
+		return nil, errClosed
 	}
 	c.inflight.Add(1)
 	c.closeMu.Unlock()
@@ -158,28 +153,18 @@ func (c *CLI) CheckMetrics(ctx context.Context, req *colmetricspb.ExportMetricsS
 
 	samples, resources := toSamples(req)
 	if len(samples) == 0 {
-		return nil
+		return nil, nil
 	}
 	select {
 	case c.sem <- struct{}{}:
 	case <-ctx.Done():
-		return ctx.Err()
+		return nil, ctx.Err()
 	}
-	findings, err := c.liveCheck(ctx, samples, resources)
-	<-c.sem
-	if err != nil {
-		return err
-	}
-
-	c.emitMu.Lock()
-	defer c.emitMu.Unlock()
-	for _, f := range findings {
-		c.OnFinding(f)
-	}
-	return nil
+	defer func() { <-c.sem }()
+	return c.check(ctx, samples, resources)
 }
 
-// Close waits for in-flight CheckMetrics calls.
+// Close waits for in-flight checks.
 func (c *CLI) Close(ctx context.Context) error {
 	c.closeMu.Lock()
 	c.closed = true

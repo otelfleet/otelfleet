@@ -13,6 +13,7 @@ import (
 )
 
 func TestSigningTokens(t *testing.T) {
+	t.Parallel()
 	assert := assert.New(t)
 	token := bootstrap.NewToken()
 

@@ -1,4 +1,4 @@
-// Package plugin runs embedded storage plugins as go-plugin processes.
+// Package plugin runs embedded plugins as go-plugin processes.
 // go-plugin gRPC carries lifecycle only; data crosses as the plugin's
 // native HTTP API on a unix socket owned by otelfleet.
 package plugin
@@ -18,6 +18,7 @@ const (
 	KindMetrics Kind = "metrics"
 	KindLogs    Kind = "logs"
 	KindTraces  Kind = "traces"
+	KindWeaver  Kind = "weaver"
 )
 
 // Handshake.ProtocolVersion must be bumped on any breaking change to plugin.proto.
