@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otelfleet/otelfleet/pkg/storage/kv"
+	otelbbolt "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/bbolt"
 	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 )
@@ -19,6 +20,12 @@ import (
 func TestBaseKV(t *testing.T) {
 	t.Parallel()
 	drivers := map[string]func(t *testing.T) kv.BaseKV{
+		"bbolt": func(t *testing.T) kv.BaseKV {
+			db, err := otelbbolt.Open(t.TempDir())
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, db.Close()) })
+			return otelbbolt.NewKVBroker(db).KeyValue("test")
+		},
 		"pebble": func(t *testing.T) kv.BaseKV {
 			db, err := pebble.Open("", &pebble.Options{FS: vfs.NewMem()})
 			require.NoError(t, err)
@@ -40,6 +47,7 @@ func testBaseKVConformance(t *testing.T, storeF func(t *testing.T) kv.BaseKV) {
 	t.Run("Get", func(t *testing.T) { testGet(t, storeF(t)) })
 	t.Run("GetLatest", func(t *testing.T) { testGetLatest(t, storeF(t)) })
 	t.Run("Delete", func(t *testing.T) { testDelete(t, storeF(t)) })
+	t.Run("ListBoundaries", func(t *testing.T) { testListBoundaries(t, storeF(t)) })
 	t.Run("List", func(t *testing.T) { testList(t, storeF(t)) })
 	t.Run("Watch", func(t *testing.T) { testWatch(t, storeF) })
 }
@@ -285,4 +293,16 @@ func testWatch(t *testing.T, storeF func(t *testing.T) kv.BaseKV) {
 			assert.Fail(t, "watch channel not closed after context cancellation")
 		}
 	})
+}
+
+func testListBoundaries(t *testing.T, store kv.BaseKV) {
+	putAll(t, store, map[string]string{"p": "point", "p/a": "first", "p/z": "last", "p0/a": "neighbor"})
+	keys, err := store.ListKeys(t.Context(), "p")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "z"}, keys)
+	latest, err := store.GetLatest(t.Context(), "p")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("last"), latest)
+	_, err = store.GetLatest(t.Context(), "p/a")
+	assertNotFound(t, err)
 }
