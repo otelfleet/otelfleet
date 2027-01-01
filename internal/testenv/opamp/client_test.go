@@ -20,6 +20,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1/v1alpha1connect"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	opampsvc "github.com/otelfleet/otelfleet/pkg/services/opamp"
+	"github.com/otelfleet/otelfleet/pkg/util"
 )
 
 const (
@@ -53,7 +54,7 @@ func TestClient(t *testing.T) {
 	t.Run("registers the agent as a collector", func(t *testing.T) {
 		t.Parallel()
 		agent := StartClient(t, env, &opamp.Configuration{
-			InstanceUID: newInstanceUID(),
+			InstanceUID: util.NewInstanceUUID(),
 			Description: description("foo"),
 		})
 
@@ -61,38 +62,42 @@ func TestClient(t *testing.T) {
 			resp, err := collectors.ListCollectors(t.Context(), connect.NewRequest(&deploymentv1alpha1.ListCollectorsRequest{}))
 			require.NoError(c, err)
 			assert.Contains(c, collectorIDs(resp.Msg), agent.ID())
-		}, waitFor, tick)
 
-		resp, err := collectors.GetCollector(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorRequest{
-			CollectorId: agent.ID(),
-		}))
-		require.NoError(t, err)
-		assert.Equal(t, agent.ID(), resp.Msg.GetCollector().GetId())
-		assert.NotEmpty(t, resp.Msg.GetCollector().GetFriendlyName())
-		assert.Equal(t, map[string]string{"service.name": "foo"}, stringAttributes(resp.Msg.GetCollector().GetIdentifyingAttributes()))
+			collector, err := collectors.GetCollector(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorRequest{
+				CollectorId: agent.ID(),
+			}))
+			require.NoError(c, err)
+			assert.Equal(c, agent.ID(), collector.Msg.GetCollector().GetId())
+			assert.NotEmpty(c, collector.Msg.GetCollector().GetFriendlyName())
+			assert.Equal(c, map[string]string{"service.name": "foo"}, stringAttributes(collector.Msg.GetCollector().GetIdentifyingAttributes()))
+		}, waitFor, tick)
 	})
 
 	t.Run("reports connection state", func(t *testing.T) {
 		t.Parallel()
 		agent := StartClient(t, env, &opamp.Configuration{
-			InstanceUID: newInstanceUID(),
+			InstanceUID: util.NewInstanceUUID(),
 			Description: description("foo"),
 		})
 
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
-			assert.Equal(c, deploymentv1alpha1.CollectorState_COLLECTOR_STATE_CONNECTED, connState(t, c, collectors, agent.ID()))
+			resp, err := collectors.Status(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorStatusRequest{CollectorId: agent.ID()}))
+			require.NoError(c, err)
+			assert.Equal(c, deploymentv1alpha1.CollectorState_COLLECTOR_STATE_CONNECTED, resp.Msg.GetStatus().GetConnStatus().GetState())
 		}, waitFor, tick)
 
 		require.NoError(t, agent.Stop(t.Context()))
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
-			assert.Equal(c, deploymentv1alpha1.CollectorState_COLLECTOR_STATE_DISCONNECTED, connState(t, c, collectors, agent.ID()))
+			resp, err := collectors.Status(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorStatusRequest{CollectorId: agent.ID()}))
+			require.NoError(c, err)
+			assert.Equal(c, deploymentv1alpha1.CollectorState_COLLECTOR_STATE_DISCONNECTED, resp.Msg.GetStatus().GetConnStatus().GetState())
 		}, waitFor, tick)
 	})
 
 	t.Run("persists reported health", func(t *testing.T) {
 		t.Parallel()
 		agent := StartClient(t, env, &opamp.Configuration{
-			InstanceUID:  newInstanceUID(),
+			InstanceUID:  util.NewInstanceUUID(),
 			Description:  description("foo"),
 			Capabilities: protobufs.AgentCapabilities_AgentCapabilities_ReportsHealth,
 			Health: &protobufs.ComponentHealth{
@@ -126,7 +131,7 @@ func TestClient(t *testing.T) {
 		t.Parallel()
 		body := []byte("receivers: {}\n")
 		agent := StartClient(t, env, &opamp.Configuration{
-			InstanceUID:  newInstanceUID(),
+			InstanceUID:  util.NewInstanceUUID(),
 			Description:  description("foo"),
 			Capabilities: protobufs.AgentCapabilities_AgentCapabilities_ReportsEffectiveConfig,
 			EffectiveConfig: &protobufs.EffectiveConfig{
@@ -153,7 +158,7 @@ func TestClient(t *testing.T) {
 		t.Parallel()
 		var messages, pushes atomic.Int64
 		agent := StartClient(t, env, &opamp.Configuration{
-			InstanceUID: newInstanceUID(),
+			InstanceUID: util.NewInstanceUUID(),
 			Description: description("foo"),
 			Capabilities: protobufs.AgentCapabilities_AgentCapabilities_AcceptsRemoteConfig |
 				protobufs.AgentCapabilities_AgentCapabilities_ReportsEffectiveConfig |
@@ -193,7 +198,7 @@ func TestClient(t *testing.T) {
 				c, err := opamp.StartClient(t.Context(), &opamp.Configuration{
 					ServerURL:   env.OpAMPURL(),
 					Header:      header,
-					InstanceUID: newInstanceUID(),
+					InstanceUID: util.NewInstanceUUID(),
 					Description: description("foo"),
 					Hooks: opamp.Hooks{
 						OnConnectFailed: func(_ context.Context, err error) {
@@ -237,7 +242,7 @@ func TestClient(t *testing.T) {
 		failed := make(chan error, 1)
 		c, err := opamp.StartClient(t.Context(), &opamp.Configuration{
 			ServerURL:   "ws://127.0.0.1:1/v1/opamp",
-			InstanceUID: newInstanceUID(),
+			InstanceUID: util.NewInstanceUUID(),
 			Description: description("foo"),
 			Hooks: opamp.Hooks{
 				OnConnectFailed: func(_ context.Context, err error) {

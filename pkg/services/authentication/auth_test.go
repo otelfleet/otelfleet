@@ -1,7 +1,6 @@
 package authentication
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
@@ -12,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cockroachdb/pebble/v2"
-	"github.com/cockroachdb/pebble/v2/vfs"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/gorilla/mux"
 	"github.com/grafana/dskit/services"
@@ -29,9 +26,9 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/auth/session"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	otelfleetsvc "github.com/otelfleet/otelfleet/pkg/services"
-	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
-	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
+	"github.com/otelfleet/otelfleet/pkg/testutil"
+	"github.com/otelfleet/otelfleet/pkg/testutil/storagetestutil"
 	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
 )
 
@@ -119,22 +116,14 @@ const gatewayHost = "gateway.example.com"
 
 var gatewayURL = &url.URL{Scheme: "https", Host: gatewayHost}
 
-func newSchema(t *testing.T) object.TypeURLStore {
-	t.Helper()
-	db, err := pebble.Open("", &pebble.Options{FS: vfs.NewMem()})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	return basekv.NewTypeURLStore(otelpebble.NewKVBroker(db).KeyValue("test"))
-}
-
 func newTokenStore(t *testing.T) object.KeyValue[*bootstrapv1alpha1.BootstrapToken] {
 	t.Helper()
-	return object.NewKeyValueAdapter[*bootstrapv1alpha1.BootstrapToken](newSchema(t))
+	return object.NewKeyValueAdapter[*bootstrapv1alpha1.BootstrapToken](storagetestutil.NewTypeURLStore(t, "test"))
 }
 
 func newSessionStore(t *testing.T) *session.Store {
 	t.Helper()
-	schema := newSchema(t)
+	schema := storagetestutil.NewTypeURLStore(t, "test")
 	return session.NewStore(
 		object.NewKeyValueAdapter[*v1alpha1.User](schema),
 		object.NewKeyValueAdapter[*v1alpha1.Session](schema),
@@ -163,8 +152,7 @@ func newAuthConfig(idp *fakeIDP) *config.OIDCConfig {
 func newEnabledService(t *testing.T, idp *fakeIDP) *AuthService {
 	t.Helper()
 	svc := NewAuthService(gatewayURL, newAuthConfig(idp), newSessionStore(t), newTokenStore(t))
-	require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc)) })
+	testutil.StartService(t, t.Context(), svc)
 	return svc
 }
 
@@ -364,8 +352,7 @@ func TestAuthServiceSession(t *testing.T) {
 func TestAuthServiceDisabled(t *testing.T) {
 	t.Parallel()
 	svc := NewAuthService(gatewayURL, nil, newSessionStore(t), newTokenStore(t))
-	require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc)) })
+	testutil.StartService(t, t.Context(), svc)
 	router := newRouter(t, svc)
 
 	require.NoError(t, svc.Authenticate(t.Context(), httptest.NewRequest(http.MethodGet, "/", nil)))

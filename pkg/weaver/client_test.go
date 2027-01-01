@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/otelfleet/otelfleet/pkg/testutil/otlptestutil"
 )
 
 type fakeProcess struct {
@@ -42,7 +44,7 @@ func serveCheck(t *testing.T, check checkFunc) (*httptest.Server, *fakeProcess) 
 
 func TestClient(t *testing.T) {
 	t.Parallel()
-	sent := request(resourceMetrics("foo", gauge("bar", "s", attrs())))
+	sent := otlptestutil.MetricsRequest(otlptestutil.ResourceMetrics("foo", otlptestutil.Gauge("bar", "s", nil)))
 	finding := Finding{
 		Resource: map[string]string{"service.name": "foo"},
 		ID:       "bar",

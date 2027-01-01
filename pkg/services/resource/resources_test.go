@@ -4,8 +4,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	"github.com/cockroachdb/pebble/v2"
-	"github.com/cockroachdb/pebble/v2/vfs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -15,8 +13,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/api/resources/v1alpha1"
 	routev1alpha1 "github.com/otelfleet/otelfleet/pkg/api/route/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/services/resource"
-	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
-	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
+	"github.com/otelfleet/otelfleet/pkg/testutil/storagetestutil"
 	"github.com/otelfleet/otelfleet/pkg/util/protoutil"
 )
 
@@ -24,10 +21,7 @@ const key = "foo"
 
 func newServer(t *testing.T) *resource.Server {
 	t.Helper()
-	db, err := pebble.Open("", &pebble.Options{FS: vfs.NewMem()})
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, db.Close()) })
-	return resource.NewServer(basekv.NewTypeURLStore(otelpebble.NewKVBroker(db).KeyValue("test")))
+	return resource.NewServer(storagetestutil.NewTypeURLStore(t, "test"))
 }
 
 func routerWithDefault(config string) *routev1alpha1.Router {

@@ -10,6 +10,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
+
+	"github.com/otelfleet/otelfleet/pkg/testutil/otlptestutil"
 )
 
 func weaverBinary(t *testing.T) string {
@@ -47,7 +50,7 @@ func TestCLIWeaver(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotEmpty(t, version)
 
-		findings, err := c.Check(t.Context(), request(resourceMetrics("foo", gauge("foo.requests", "s", attrs(str("baz", "x"))))))
+		findings, err := c.Check(t.Context(), otlptestutil.MetricsRequest(otlptestutil.ResourceMetrics("foo", otlptestutil.Gauge("foo.requests", "s", []*commonpb.KeyValue{otlptestutil.StringAttribute("baz", "x")}))))
 		require.NoError(t, err)
 		assert.Subset(t, ids(findings), []string{"unit_mismatch", "unexpected_instrument", "missing_attribute", "required_attribute_not_present"})
 		for _, f := range findings {
@@ -77,7 +80,7 @@ func TestCLIWeaver(t *testing.T) {
 			CacheDir: filepath.Join(root, "cache"),
 		})
 		require.NoError(t, err)
-		findings, err := c.Check(t.Context(), request(resourceMetrics("foo", gauge("foo.requests", "s", attrs()))))
+		findings, err := c.Check(t.Context(), otlptestutil.MetricsRequest(otlptestutil.ResourceMetrics("foo", otlptestutil.Gauge("foo.requests", "s", nil))))
 		require.NoError(t, err)
 		assert.Contains(t, ids(findings), "unit_mismatch")
 	})

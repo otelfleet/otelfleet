@@ -1,37 +1,5 @@
 package opamp_test
 
-// import (
-// 	"context"
-// 	"testing"
-// 	"time"
-
-// 	"github.com/cockroachdb/pebble/v2"
-// 	"github.com/cockroachdb/pebble/v2/vfs"
-// 	"github.com/google/go-cmp/cmp"
-// 	"github.com/open-telemetry/opamp-go/protobufs"
-
-// 	// "github.com/otelfleet/otelfleet/pkg/storage"
-
-// 	// otelpebble "github.com/otelfleet/otelfleet/pkg/storage/pebble"
-// 	// "github.com/otelfleet/otelfleet/pkg/storage/schema"
-// 	// "github.com/otelfleet/otelfleet/pkg/storage/types"
-// 	"github.com/stretchr/testify/assert"
-// 	"github.com/stretchr/testify/require"
-// 	"google.golang.org/protobuf/testing/protocmp"
-// )
-
-// func setupTestStorage(t *testing.T) types.KVBroker {
-// 	t.Helper()
-// 	db, err := pebble.Open("", &pebble.Options{
-// 		FS: vfs.NewMem(),
-// 	})
-// 	require.NoError(t, err)
-// 	t.Cleanup(func() {
-// 		require.NoError(t, db.Close())
-// 	})
-// 	return otelpebble.NewKVBroker(db)
-// }
-
 // func TestAgentHealthStore_PutAndGet(t *testing.T) {
 // 	broker := setupTestStorage(t)
 // 	store := storage.NewKeyValueAdapter[*protobufs.ComponentHealth](schema.NewTypeURLStore(broker.KeyValue("agent-health")))

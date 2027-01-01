@@ -39,8 +39,4 @@ type RevisionObject[T proto.Message] struct {
 	Deleted  bool
 }
 
-type KeyValueBroker[T any] interface {
-	KeyValue(prefix string) KeyValue[proto.Message]
-}
-
 type KVStorageFactory[T proto.Message] func() KeyValue[T]

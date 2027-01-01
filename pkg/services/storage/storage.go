@@ -8,14 +8,13 @@ import (
 	"sync/atomic"
 
 	"connectrpc.com/connect"
-	"github.com/cockroachdb/pebble/v2"
 	"github.com/grafana/dskit/services"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/otelfleet/otelfleet/pkg/api/keyvalue/v1alpha1/v1alpha1connect"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	otelfleet_svc "github.com/otelfleet/otelfleet/pkg/services"
-	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
+	otelbbolt "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/bbolt"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
 	otelgrpc "github.com/otelfleet/otelfleet/pkg/storage/object/driver/grpc"
@@ -29,8 +28,8 @@ type Service struct {
 	services.Service
 
 	// set if filesystem is set
-	pebbleDB *pebble.DB
-	handler  v1alpha1connect.KeyValueServiceHandler
+	boltDB  *otelbbolt.DB
+	handler v1alpha1connect.KeyValueServiceHandler
 }
 
 var (
@@ -52,17 +51,13 @@ func NewStorageService(
 	var protoStore object.TypeURLStore
 	if cfg.File != nil {
 		// TODO : this setup logic is a little wonky...
-		kvDb, err := otelpebble.Open(
-			cfg.File.Path,
-			nil,
-			logger,
-		)
+		kvDb, err := otelbbolt.Open(cfg.File.Path)
 		if err != nil {
 			logger.Error("failed to start filesystem KV store")
 			return nil, err
 		}
-		s.pebbleDB = kvDb
-		broker := otelpebble.NewKVBroker(kvDb)
+		s.boltDB = kvDb
+		broker := otelbbolt.NewKVBroker(kvDb)
 		kv := broker.KeyValue("")
 		protoSchema := basekv.NewTypeURLStore(kv, basekv.WithTracerProvider(tracerProvider))
 		protoStore = protoSchema
@@ -99,8 +94,8 @@ func (s *Service) running(ctx context.Context) error {
 
 func (s *Service) stopping(_ error) error {
 	s.protoStore.SignalShutdown()
-	if s.cfg.File != nil && s.pebbleDB != nil {
-		return s.pebbleDB.Close()
+	if s.cfg.File != nil && s.boltDB != nil {
+		return s.boltDB.Close()
 	}
 	return nil
 }

@@ -22,17 +22,14 @@ DAGGER_GOTARGET := --goos=$(shell $(GO) env GOOS) --goarch=$(shell $(GO) env GOA
 # Applies only the binaries that differ from bin/ and plugins/.
 DAGGER_BINARIES := $(DAGGER_BUILD) binaries-changes --version=$(VERSION) --commit=$(GITCOMMIT) $(DAGGER_GOTARGET) -y
 
-# setup-ui is for the IDE; build-ui does not need it.
-build: setup-ui build-ui build-go
+# Dagger builds and embeds the UI when building the server and testenv.
+build: build-go
 
 UI_MODULES := ui/node_modules
-UI_DEPS := $(UI_MODULES)/.package-lock.json
 
-# touch: Dagger exports keep the mtime of the cached install.
-$(UI_DEPS): ui/package.json ui/package-lock.json
+# Export dependencies for local IDE tooling and Storybook.
+setup-ui:
 	$(DAGGER_BUILD) node-modules $(DAGGER_GOTARGET) export --path=$(UI_MODULES) --wipe
-
-setup-ui: $(UI_DEPS)
 
 build-ui:
 	$(DAGGER_BUILD) ui export --path=$(UI_DIST)
