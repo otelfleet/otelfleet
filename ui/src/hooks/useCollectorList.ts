@@ -16,7 +16,7 @@ interface CollectorListResult {
 const emptyCollectors: CollectorView[] = []
 
 export function useCollectorList(
-    client: Client<typeof CollectorService>,
+    client: Pick<Client<typeof CollectorService>, 'listCollectors'>,
     errorTitle: string,
 ): CollectorListResult {
     const query = useQuery({
