@@ -47,7 +47,15 @@ func testWatchScopes(t *testing.T, factory func(*testing.T) brokerFixture) {
 	require.NoError(t, second.Put(t.Context(), "p/a", []byte("child")))
 	require.NoError(t, second.Delete(t.Context(), "p/a"))
 	require.NoError(t, second.Put(t.Context(), "p/end", []byte("sentinel")))
-	assert.Equal(t, []kv.WatchEvent{{Key: "p"}, {Key: "p/a"}, {Key: "p/a", Deleted: true}, {Key: "p/end"}}, receiveEvents(t, events, 4))
+	assert.Equal(t, []kv.WatchEvent{
+		{Key: "p"},
+		{Key: "p/a"},
+		{
+			Key:     "p/a",
+			Deleted: true,
+		},
+		{Key: "p/end"},
+	}, receiveEvents(t, events, 4))
 }
 
 func testWatchBackpressure(t *testing.T, factory func(*testing.T) brokerFixture) {

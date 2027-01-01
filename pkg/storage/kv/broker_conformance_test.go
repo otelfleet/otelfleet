@@ -31,7 +31,12 @@ func TestBroker(t *testing.T) {
 				assert.Equal(t, []string{"c"}, keys)
 				entries, err := store.ListEntries(t.Context(), "")
 				require.NoError(t, err)
-				assert.Equal(t, []kv.Entry{{Key: "c", Value: []byte("remaining")}}, entries)
+				assert.Equal(t, []kv.Entry{
+					{
+						Key:   "c",
+						Value: []byte("remaining"),
+					},
+				}, entries)
 				values, err := store.List(t.Context(), "")
 				require.NoError(t, err)
 				assert.Equal(t, [][]byte{[]byte("remaining")}, values)
