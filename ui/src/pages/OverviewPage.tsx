@@ -1,39 +1,29 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Stack, Text } from '@mantine/core';
+import { useMemo } from 'react';
+import { Stack } from '@mantine/core';
 import { CollectorService } from '../gen/api/pkg/api/deployment/v1alpha1/deployment_pb';
 import { useClient } from '../api';
-import { notifyGRPCError } from '../api/notifications';
 import { FleetExplorer } from '../components/fleet/FleetExplorer';
 import { toFleetCollector } from '../components/fleet/fleetModel';
-import type { FleetCollector } from '../components/fleet/fleetModel';
+import { useCollectorList } from '../hooks/useCollectorList';
+import { CollectorListContent } from '../components/collectors/CollectorListContent';
 
 export const ExplorerPage = () => {
     const collectorClient = useClient(CollectorService);
-    const [collectors, setCollectors] = useState<FleetCollector[]>([]);
-
-    const loadCollectors = useCallback(async () => {
-        try {
-            // FIXME: slow
-            const response = await collectorClient.listCollectors({ withStatus: true });
-            setCollectors(response.collectors.map(toFleetCollector));
-        } catch (error) {
-            notifyGRPCError('Failed to list collectors', error);
-        }
-    }, [collectorClient]);
-
-    useEffect(() => {
-        loadCollectors();
-    }, [loadCollectors]);
+    const { collectors, status, reload } = useCollectorList(
+        collectorClient, 'Failed to list collectors',
+    );
+    const fleet = useMemo(() => collectors.map(toFleetCollector), [collectors]);
 
     return (
         <Stack gap="lg" style={{ flex: 1, minHeight: 0 }}>
-            {collectors.length == 0 ? (
-                // TODO : goto bootstrap collector and differentiate between errors
-                <Text> TODO : guide user to bootstrap a collector </Text>
-            ) : (
-
-                <FleetExplorer collectors={collectors} />
-            )}
+            <CollectorListContent
+                count={collectors.length}
+                status={status}
+                onRetry={reload}
+                fallbackMessage="Connect collectors to see an overview of your fleet"
+            >
+                <FleetExplorer collectors={fleet} />
+            </CollectorListContent>
         </Stack>
     );
 };
