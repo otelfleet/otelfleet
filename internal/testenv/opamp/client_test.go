@@ -4,10 +4,12 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/open-telemetry/opamp-go/client/types"
 	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -145,6 +147,34 @@ func TestClient(t *testing.T) {
 			assert.Equal(c, body, file.GetBody())
 			assert.Equal(c, "text/yaml", file.GetContentType())
 		}, waitFor, tick)
+	})
+
+	t.Run("pushes an unchanged config once to agents that do not report remote config status", func(t *testing.T) {
+		t.Parallel()
+		var messages, pushes atomic.Int64
+		agent := StartClient(t, env, &opamp.Configuration{
+			InstanceUID: newInstanceUID(),
+			Description: description("foo"),
+			Capabilities: protobufs.AgentCapabilities_AgentCapabilities_AcceptsRemoteConfig |
+				protobufs.AgentCapabilities_AgentCapabilities_ReportsEffectiveConfig |
+				protobufs.AgentCapabilities_AgentCapabilities_ReportsHealth,
+			Health:          &protobufs.ComponentHealth{Status: "starting"},
+			EffectiveConfig: &protobufs.EffectiveConfig{},
+			Hooks: opamp.Hooks{
+				OnMessage: func(_ context.Context, msg *types.MessageData) {
+					if msg.RemoteConfig != nil {
+						pushes.Add(1)
+					}
+					messages.Add(1)
+				},
+			},
+		})
+
+		require.Eventually(t, func() bool { return messages.Load() >= 2 }, waitFor, tick)
+		before := messages.Load()
+		require.NoError(t, agent.SetHealth(&protobufs.ComponentHealth{Status: "running"}))
+		require.Eventually(t, func() bool { return messages.Load() > before }, waitFor, tick)
+		assert.Equal(t, int64(1), pushes.Load())
 	})
 
 	t.Run("rejects connections without a current bootstrap token", func(t *testing.T) {

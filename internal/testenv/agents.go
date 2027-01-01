@@ -71,6 +71,7 @@ func (p *agentPool) Add(ctx context.Context, createToken tui.CreateTokenFunc) er
 		Capabilities: protobufs.AgentCapabilities_AgentCapabilities_ReportsStatus |
 			protobufs.AgentCapabilities_AgentCapabilities_ReportsEffectiveConfig |
 			protobufs.AgentCapabilities_AgentCapabilities_AcceptsRemoteConfig |
+			protobufs.AgentCapabilities_AgentCapabilities_ReportsRemoteConfig |
 			protobufs.AgentCapabilities_AgentCapabilities_ReportsHealth,
 		Health:          &protobufs.ComponentHealth{Healthy: true},
 		EffectiveConfig: &protobufs.EffectiveConfig{},

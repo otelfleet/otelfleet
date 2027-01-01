@@ -64,6 +64,8 @@ type CollectorHandler struct {
 	// small optimization to prevent duplicate puts to the KV store.
 	previousCapabilies uint64
 
+	lastPushedConfigHash []byte
+
 	agentCA []byte
 }
 
@@ -436,7 +438,12 @@ func (s *CollectorHandler) checkForConfigUpdate(ctx context.Context, _ string, m
 		return nil
 	}
 
-	logger.Info("pushing remote config to collector", "expected_hash", fmt.Sprintf("%x", expectedHash))
+	logger.Info(
+		"pushing remote config to collector",
+		"expected_hash", fmt.Sprintf("%x", expectedHash),
+		"default_config", resolved.fallback,
+	)
+	s.lastPushedConfigHash = expectedHash
 	return &protobufs.AgentRemoteConfig{
 		Config:     resolved.configMap,
 		ConfigHash: expectedHash,
@@ -446,6 +453,9 @@ func (s *CollectorHandler) checkForConfigUpdate(ctx context.Context, _ string, m
 func (s *CollectorHandler) appliedConfigHash(ctx context.Context, msg *protobufs.AgentToServer) []byte {
 	if msg.GetRemoteConfigStatus() != nil {
 		return msg.GetRemoteConfigStatus().GetLastRemoteConfigHash()
+	}
+	if !deployment.Capabilities(msg.GetCapabilities()).Has(protobufs.AgentCapabilities_AgentCapabilities_ReportsRemoteConfig) {
+		return s.lastPushedConfigHash
 	}
 
 	lastKnownStatus, err := s.inst.GetRemoteStatus(ctx)
@@ -497,7 +507,7 @@ func (s *CollectorHandler) constructConfig(ctx context.Context) (*resolvedConfig
 	matchResult, err := s.filteredConfig(ctx)
 	if err != nil {
 		if grpcutil.IsError(codes.NotFound, err) {
-			logger.Info("agent has no assigned config from control plane")
+			logger.Debug("agent has no assigned config from control plane")
 		} else {
 			logger.Error("failed to construct assigned config")
 		}
@@ -512,7 +522,7 @@ func (s *CollectorHandler) constructConfig(ctx context.Context) (*resolvedConfig
 		return nil, status.Error(codes.FailedPrecondition, "invalid collector config")
 	}
 
-	logger.With("num-matches", len(matchResult.Matched)).Info("agent has an assigned config from control plane")
+	logger.With("num-matches", len(matchResult.Matched)).Debug("agent has an assigned config from control plane")
 	return &resolvedConfig{
 		configMap: util.ProtoConfigToAgentConfigMap(yamlData),
 	}, nil
