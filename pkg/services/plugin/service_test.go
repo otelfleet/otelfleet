@@ -155,7 +155,7 @@ func get(t *testing.T, srv *httptest.Server, path string, header http.Header) *h
 	for k, v := range header {
 		req.Header[k] = v
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := srv.Client().Do(req)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
 	return resp
@@ -273,7 +273,7 @@ func TestServiceDisabled(t *testing.T) {
 
 func postForm(t *testing.T, srv *httptest.Server, path string, form url.Values) *http.Response {
 	t.Helper()
-	resp, err := http.PostForm(srv.URL+path, form)
+	resp, err := srv.Client().PostForm(srv.URL+path, form)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
 	return resp

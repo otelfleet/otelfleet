@@ -48,7 +48,7 @@ func TestClient(t *testing.T) {
 		assert.NoError(t, env.Stop(context.Background()))
 	})
 
-	collectors := v1alpha1connect.NewCollectorServiceClient(http.DefaultClient, env.HTTPURL())
+	collectors := v1alpha1connect.NewCollectorServiceClient(env.HTTPClient(), env.HTTPURL())
 
 	t.Run("registers the agent as a collector", func(t *testing.T) {
 		t.Parallel()
@@ -226,7 +226,7 @@ func TestClient(t *testing.T) {
 	t.Run("rejected connections get a 401", func(t *testing.T) {
 		t.Parallel()
 		httpURL := "http" + strings.TrimPrefix(env.OpAMPURL(), "ws")
-		resp, err := http.Post(httpURL, "application/x-protobuf", http.NoBody)
+		resp, err := env.HTTPClient().Post(httpURL, "application/x-protobuf", http.NoBody)
 		require.NoError(t, err)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
