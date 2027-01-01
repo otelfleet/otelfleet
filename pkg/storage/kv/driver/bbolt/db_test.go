@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	bolt "go.etcd.io/bbolt"
 )
 
 func TestOpen(t *testing.T) {
@@ -19,7 +20,11 @@ func TestOpen(t *testing.T) {
 		file, err := os.Stat(filepath.Join(path, "store.db"))
 		require.NoError(t, err)
 		assert.Equal(t, os.FileMode(0o600), file.Mode().Perm())
-		require.NoError(t, NewKVBroker(db).KeyValue("").Put(t.Context(), "key", []byte("value")))
+		require.NoError(t, db.db.View(func(tx *bolt.Tx) error {
+			assert.NotNil(t, tx.Bucket([]byte("data")))
+			assert.NotNil(t, tx.Bucket([]byte("changes")))
+			return nil
+		}))
 	})
 	t.Run("legacy directory", func(t *testing.T) {
 		path := t.TempDir()
@@ -36,11 +41,14 @@ func TestOpen(t *testing.T) {
 		first, err := Open("memory://")
 		require.NoError(t, err)
 		path := first.tempDir
-		require.NoError(t, NewKVBroker(first).KeyValue("").Put(t.Context(), "key", []byte("value")))
+		require.NoError(t, first.db.Update(func(tx *bolt.Tx) error {
+			return tx.Bucket([]byte("data")).Put([]byte("key"), []byte("value"))
+		}))
 		second := openTestDB(t, "memory://")
-		keys, err := NewKVBroker(second).KeyValue("").ListKeys(t.Context(), "")
-		require.NoError(t, err)
-		assert.Empty(t, keys)
+		require.NoError(t, second.db.View(func(tx *bolt.Tx) error {
+			assert.Zero(t, tx.Bucket([]byte("data")).Stats().KeyN)
+			return nil
+		}))
 		require.NoError(t, first.Close())
 		_, err = os.Stat(path)
 		assert.ErrorIs(t, err, os.ErrNotExist)

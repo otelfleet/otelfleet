@@ -12,15 +12,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 )
 
-func TestNestedBrokerData(t *testing.T) {
-	broker := NewKVBroker(openTestDB(t, t.TempDir()))
-	outer, inner := broker.KeyValue("a"), broker.KeyValue("a/b")
-	require.NoError(t, inner.Put(t.Context(), "k", []byte("value")))
-	got, err := outer.Get(t.Context(), "b/k")
-	require.NoError(t, err)
-	assert.Equal(t, []byte("value"), got)
-}
-
 func TestKeySize(t *testing.T) {
 	db := openTestDB(t, t.TempDir())
 	store := NewKVBroker(db).KeyValue("test")

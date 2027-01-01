@@ -10,24 +10,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otelfleet/otelfleet/pkg/storage/kv"
-	otelbbolt "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/bbolt"
-	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 )
 
 func TestBaseKV(t *testing.T) {
 	t.Parallel()
-	drivers := map[string]func(t *testing.T) kv.BaseKV{
-		"bbolt": func(t *testing.T) kv.BaseKV {
-			db, err := otelbbolt.Open(t.TempDir())
-			require.NoError(t, err)
-			t.Cleanup(func() { require.NoError(t, db.Close()) })
-			return otelbbolt.NewKVBroker(db).KeyValue("test")
-		},
-	}
-
-	for name, storeF := range drivers {
+	for name, factory := range brokerFactories() {
 		t.Run(name, func(t *testing.T) {
-			testBaseKVConformance(t, storeF)
+			testBaseKVConformance(t, func(t *testing.T) kv.BaseKV {
+				return factory(t).broker.KeyValue("test")
+			})
 		})
 	}
 }
@@ -41,24 +32,6 @@ func testBaseKVConformance(t *testing.T, storeF func(t *testing.T) kv.BaseKV) {
 	t.Run("ListBoundaries", func(t *testing.T) { testListBoundaries(t, storeF(t)) })
 	t.Run("List", func(t *testing.T) { testList(t, storeF(t)) })
 	t.Run("Watch", func(t *testing.T) { testWatch(t, storeF) })
-}
-
-func put(t *testing.T, store kv.BaseKV, key, value string) {
-	t.Helper()
-	require.NoError(t, store.Put(t.Context(), key, []byte(value)))
-}
-
-func putAll(t *testing.T, store kv.BaseKV, entries map[string]string) {
-	t.Helper()
-	for k, v := range entries {
-		put(t, store, k, v)
-	}
-}
-
-func assertNotFound(t *testing.T, err error) {
-	t.Helper()
-	require.Error(t, err)
-	assert.True(t, grpcutil.IsErrorNotFound(err), "expected NotFound, got %v", err)
 }
 
 func testPut(t *testing.T, store kv.BaseKV) {
@@ -234,20 +207,6 @@ func entryValues(entries []kv.Entry) [][]byte {
 		values[i] = e.Value
 	}
 	return values
-}
-
-const watchTimeout = 5 * time.Second
-
-func recvEvent(t *testing.T, events <-chan kv.WatchEvent) kv.WatchEvent {
-	t.Helper()
-	select {
-	case evt, ok := <-events:
-		require.True(t, ok, "watch channel closed early")
-		return evt
-	case <-time.After(watchTimeout):
-		require.Fail(t, "timed out waiting for watch event")
-		return kv.WatchEvent{}
-	}
 }
 
 func testWatch(t *testing.T, storeF func(t *testing.T) kv.BaseKV) {
