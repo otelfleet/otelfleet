@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	bolt "go.etcd.io/bbolt"
 
 	"github.com/otelfleet/otelfleet/pkg/storage/kv"
 )
@@ -89,4 +90,15 @@ func receiveUntilClosed(t *testing.T, events <-chan kv.WatchEvent) {
 			require.FailNow(t, "watch closure timeout")
 		}
 	}
+}
+
+func countChangeRecords(t *testing.T, db *DB) int {
+	t.Helper()
+	count := 0
+	require.NoError(t, db.db.View(func(tx *bolt.Tx) error {
+		return tx.Bucket([]byte("changes")).ForEachBucket(func(key []byte) error {
+			return tx.Bucket([]byte("changes")).Bucket(key).ForEach(func(_, _ []byte) error { count++; return nil })
+		})
+	}))
+	return count
 }
