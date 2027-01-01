@@ -9,17 +9,13 @@ import (
 
 	"github.com/otelfleet/otelfleet/pkg/api/auth/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/auth/session"
-	otelbbolt "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/bbolt"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
-	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
+	"github.com/otelfleet/otelfleet/pkg/testutil/storagetestutil"
 )
 
 func newTestStore(t *testing.T) (*session.Store, object.KeyValue[*v1alpha1.Session]) {
 	t.Helper()
-	db, err := otelbbolt.Open(t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	schema := basekv.NewTypeURLStore(otelbbolt.NewKVBroker(db).KeyValue("test"))
+	schema := storagetestutil.NewTypeURLStore(t, "test")
 	sessions := object.NewKeyValueAdapter[*v1alpha1.Session](schema)
 	return session.NewStore(object.NewKeyValueAdapter[*v1alpha1.User](schema), sessions), sessions
 }

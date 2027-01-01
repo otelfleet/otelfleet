@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otelfleet/otelfleet/pkg/storage/kv"
+	"github.com/otelfleet/otelfleet/pkg/testutil"
 )
 
 func TestWatch(t *testing.T) {
@@ -20,7 +21,7 @@ func TestWatch(t *testing.T) {
 			t.Run("shutdown", func(t *testing.T) { testWatchShutdown(t, factory) })
 			t.Run("subscription boundary after reopen", func(t *testing.T) {
 				fixture := factory(t)
-				put(t, fixture.broker.KeyValue("test"), "a", "value")
+				require.NoError(t, fixture.broker.KeyValue("test").Put(t.Context(), "a", []byte("value")))
 				require.NoError(t, fixture.close())
 				store := fixture.reopen().KeyValue("test")
 				value, err := store.Get(t.Context(), "a")
@@ -28,8 +29,8 @@ func TestWatch(t *testing.T) {
 				assert.Equal(t, []byte("value"), value)
 				events, err := store.Watch(t.Context(), "")
 				require.NoError(t, err)
-				put(t, store, "b", "value")
-				assert.Equal(t, kv.WatchEvent{Key: "b"}, recvEvent(t, events))
+				require.NoError(t, store.Put(t.Context(), "b", []byte("value")))
+				assert.Equal(t, kv.WatchEvent{Key: "b"}, testutil.Receive(t, events, watchTimeout))
 			})
 		})
 	}
@@ -55,7 +56,7 @@ func testWatchScopes(t *testing.T, factory func(*testing.T) brokerFixture) {
 			Deleted: true,
 		},
 		{Key: "p/end"},
-	}, receiveEvents(t, events, 4))
+	}, testutil.ReceiveN(t, events, 4, watchTimeout))
 }
 
 func testWatchBackpressure(t *testing.T, factory func(*testing.T) brokerFixture) {
@@ -64,7 +65,7 @@ func testWatchBackpressure(t *testing.T, factory func(*testing.T) brokerFixture)
 	require.NoError(t, err)
 	expected := numberedEvents(64)
 	requireWritesComplete(t, store, expected)
-	assert.Equal(t, expected, receiveEvents(t, events, len(expected)))
+	assert.Equal(t, expected, testutil.ReceiveN(t, events, len(expected), watchTimeout))
 }
 
 func testWatchConcurrentWriters(t *testing.T, factory func(*testing.T) brokerFixture) {
@@ -82,11 +83,11 @@ func testWatchConcurrentWriters(t *testing.T, factory func(*testing.T) brokerFix
 	}
 	close(barrier)
 	for range 4 {
-		requireCompleted(t, done)
+		require.NoError(t, testutil.Receive(t, done, watchTimeout))
 	}
-	actual := receiveEvents(t, first, len(expected))
+	actual := testutil.ReceiveN(t, first, len(expected), watchTimeout)
 	assert.ElementsMatch(t, expected, actual)
-	assert.Equal(t, actual, receiveEvents(t, second, len(expected)))
+	assert.Equal(t, actual, testutil.ReceiveN(t, second, len(expected), watchTimeout))
 }
 
 func testWatchShutdown(t *testing.T, factory func(*testing.T) brokerFixture) {
@@ -104,9 +105,9 @@ func testWatchShutdown(t *testing.T, factory func(*testing.T) brokerFixture) {
 			} else {
 				done := make(chan error, 1)
 				go func() { done <- fixture.close() }()
-				requireCompleted(t, done)
+				require.NoError(t, testutil.Receive(t, done, watchTimeout))
 			}
-			receiveUntilClosed(t, events)
+			testutil.ReceiveUntilClosed(t, events, watchTimeout)
 			if shutdown == "context" {
 				require.NoError(t, fixture.close())
 			}

@@ -8,12 +8,14 @@ import (
 	"testing/synctest"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/grafana/dskit/services"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metricspb "go.opentelemetry.io/proto/otlp/metrics/v1"
 
 	"github.com/otelfleet/otelfleet/pkg/api/validation/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/testutil"
 	"github.com/otelfleet/otelfleet/pkg/weaver"
 )
 
@@ -23,7 +25,7 @@ func TestServiceSampling(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			checker := &fakeChecker{}
 			svc := newService(t, openWith(checker))
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			svc.Observe(metricsExport(t, "foo", "a"), "")
@@ -42,7 +44,7 @@ func TestServiceSampling(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			checker := &fakeChecker{}
 			svc := newService(t, openWith(checker))
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			svc.Observe(metricsExport(t, "foo", "a"), "")
@@ -58,7 +60,7 @@ func TestServiceSampling(t *testing.T) {
 			block := make(chan struct{})
 			checker := &fakeChecker{block: block}
 			svc := newService(t, openWith(checker))
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			svc.Observe(metricsExport(t, "foo", "a"), "")
@@ -67,7 +69,9 @@ func TestServiceSampling(t *testing.T) {
 			synctest.Wait()
 			svc.Observe(metricsExport(t, "baz", "a"), "")
 			synctest.Wait()
-			assert.Equal(t, uint64(1), getStatus(t, svc).GetCheckSkipped())
+			resp, err := svc.GetStatus(context.Background(), connect.NewRequest(&v1alpha1.GetStatusRequest{}))
+			require.NoError(t, err)
+			assert.Equal(t, uint64(1), resp.Msg.GetStatus().GetCheckSkipped())
 
 			checker.set(func(f *fakeChecker) { f.block = nil })
 			close(block)
@@ -85,7 +89,9 @@ func TestServiceSampling(t *testing.T) {
 		for range queueSize + 1 {
 			svc.Observe(metricsExport(t, "foo", "a"), "")
 		}
-		assert.Equal(t, uint64(1), getStatus(t, svc).GetObserveDropped())
+		resp, err := svc.GetStatus(context.Background(), connect.NewRequest(&v1alpha1.GetStatusRequest{}))
+		require.NoError(t, err)
+		assert.Equal(t, uint64(1), resp.Msg.GetStatus().GetObserveDropped())
 	})
 
 	t.Run("observed body is copied", func(t *testing.T) {
@@ -110,9 +116,11 @@ func TestServiceChecker(t *testing.T) {
 				}
 				return openWith(checker)(ctx, onFinding)
 			})
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
-			st := getStatus(t, svc)
+			resp, err := svc.GetStatus(context.Background(), connect.NewRequest(&v1alpha1.GetStatusRequest{}))
+			require.NoError(t, err)
+			st := resp.Msg.GetStatus()
 			assert.Equal(t, v1alpha1.CheckerState_CHECKER_STATE_STARTING, st.GetState())
 			assert.Equal(t, errWeaver.Error(), st.GetLastError())
 			assert.Equal(t, int32(1), calls.Load())
@@ -130,7 +138,9 @@ func TestServiceChecker(t *testing.T) {
 			time.Sleep(8 * time.Second)
 			synctest.Wait()
 			assert.Equal(t, int32(4), calls.Load())
-			st = getStatus(t, svc)
+			resp, err = svc.GetStatus(context.Background(), connect.NewRequest(&v1alpha1.GetStatusRequest{}))
+			require.NoError(t, err)
+			st = resp.Msg.GetStatus()
 			assert.Equal(t, v1alpha1.CheckerState_CHECKER_STATE_RUNNING, st.GetState())
 			assert.Equal(t, "0.28.0", st.GetWeaverVersion())
 
@@ -148,14 +158,16 @@ func TestServiceChecker(t *testing.T) {
 				opened <- c
 				return openWith(c)(ctx, onFinding)
 			})
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			first := <-opened
 			close(first.exited)
 			synctest.Wait()
 			assert.True(t, first.closed.Load())
-			st := getStatus(t, svc)
+			resp, err := svc.GetStatus(context.Background(), connect.NewRequest(&v1alpha1.GetStatusRequest{}))
+			require.NoError(t, err)
+			st := resp.Msg.GetStatus()
 			assert.Equal(t, v1alpha1.CheckerState_CHECKER_STATE_STARTING, st.GetState())
 			assert.Empty(t, st.GetWeaverVersion())
 
@@ -164,7 +176,9 @@ func TestServiceChecker(t *testing.T) {
 			time.Sleep(openMinBackoff + time.Millisecond)
 			synctest.Wait()
 			require.Len(t, opened, 1)
-			assert.Equal(t, v1alpha1.CheckerState_CHECKER_STATE_RUNNING, getStatus(t, svc).GetState())
+			resp, err = svc.GetStatus(context.Background(), connect.NewRequest(&v1alpha1.GetStatusRequest{}))
+			require.NoError(t, err)
+			assert.Equal(t, v1alpha1.CheckerState_CHECKER_STATE_RUNNING, resp.Msg.GetStatus().GetState())
 
 			// an immediate exit doubles the delay
 			close((<-opened).exited)
@@ -199,7 +213,7 @@ func TestServiceChecker(t *testing.T) {
 				}
 				return openWith(checker)(ctx, onFinding)
 			})
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			svc.Observe(metricsExport(t, "foo", "a"), "")
@@ -212,7 +226,9 @@ func TestServiceChecker(t *testing.T) {
 			synctest.Wait()
 
 			assert.Equal(t, []string{"foo"}, checker.checkedServices())
-			assert.Equal(t, uint64(1), getStatus(t, svc).GetCheckSkipped())
+			resp, err := svc.GetStatus(context.Background(), connect.NewRequest(&v1alpha1.GetStatusRequest{}))
+			require.NoError(t, err)
+			assert.Equal(t, uint64(1), resp.Msg.GetStatus().GetCheckSkipped())
 		})
 	})
 
@@ -270,12 +286,14 @@ func TestServiceChecker(t *testing.T) {
 				},
 			}
 			svc := newService(t, openWith(checker))
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			svc.Observe(metricsExport(t, "foo", "a"), "")
 			synctest.Wait()
-			st := getStatus(t, svc)
+			resp, err := svc.GetStatus(context.Background(), connect.NewRequest(&v1alpha1.GetStatusRequest{}))
+			require.NoError(t, err)
+			st := resp.Msg.GetStatus()
 			assert.Equal(t, uint64(1), st.GetCheckFailed())
 			assert.Equal(t, errWeaver.Error(), st.GetLastError())
 			assert.Nil(t, st.GetLastChecked())
@@ -292,7 +310,7 @@ func TestServiceFindings(t *testing.T) {
 				return []weaver.Finding{unitMismatch(sourceOfAttributes(rm.GetResource().GetAttributes()).ServiceName, "a")}
 			}}
 			svc := newService(t, openWith(checker))
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			svc.Observe(metricsExport(t, "foo", "a"), "")
@@ -303,7 +321,9 @@ func TestServiceFindings(t *testing.T) {
 				{Service: "foo", Metric: "a", ID: "unit_mismatch", Origin: OriginWeaver, Count: 1},
 				{Service: "bar", Metric: "a", ID: "unit_mismatch", Origin: OriginWeaver, Count: 1},
 			}, listFindings(t, svc))
-			assert.NotNil(t, getStatus(t, svc).GetLastChecked())
+			resp, err := svc.GetStatus(context.Background(), connect.NewRequest(&v1alpha1.GetStatusRequest{}))
+			require.NoError(t, err)
+			assert.NotNil(t, resp.Msg.GetStatus().GetLastChecked())
 		})
 	})
 
@@ -315,13 +335,15 @@ func TestServiceFindings(t *testing.T) {
 				return []weaver.Finding{f}
 			}}
 			svc := newService(t, openWith(checker))
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			svc.Observe(metricsExport(t, "foo", "a"), "")
 			synctest.Wait()
 			assert.Empty(t, listFindings(t, svc))
-			assert.Equal(t, uint64(1), getStatus(t, svc).GetFindingsUnattributed())
+			resp, err := svc.GetStatus(context.Background(), connect.NewRequest(&v1alpha1.GetStatusRequest{}))
+			require.NoError(t, err)
+			assert.Equal(t, uint64(1), resp.Msg.GetStatus().GetFindingsUnattributed())
 		})
 	})
 
@@ -329,7 +351,7 @@ func TestServiceFindings(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			checker := &fakeChecker{}
 			svc := newService(t, openWith(checker))
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			svc.Observe(metricsExport(t, "foo", "a", "b"), "")
@@ -363,7 +385,7 @@ func TestServiceAbsent(t *testing.T) {
 	t.Run("metric stops while source continues, then reappears", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			svc := newService(t, openWith(&fakeChecker{}))
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			svc.Observe(metricsExport(t, "foo", "a", "b"), "")
@@ -390,7 +412,7 @@ func TestServiceAbsent(t *testing.T) {
 	t.Run("source stops entirely", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			svc := newService(t, openWith(&fakeChecker{}))
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			svc.Observe(metricsExport(t, "foo", "a", "b"), "")
@@ -407,7 +429,7 @@ func TestServiceAbsent(t *testing.T) {
 				return []weaver.Finding{missingMetric("foo", "a")}
 			}}
 			svc := newService(t, openWith(checker))
-			startService(t, svc)
+			testutil.StartService(t, context.Background(), svc)
 			synctest.Wait()
 
 			svc.Observe(metricsExport(t, "foo", "a", "b"), "")

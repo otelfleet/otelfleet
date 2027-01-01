@@ -11,10 +11,6 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/services/otelconfig"
 )
 
-func mapKeys[T any](in map[string]T) []string {
-	return slices.Collect(maps.Keys(in))
-}
-
 func TestPartial(t *testing.T) {
 	t.Parallel()
 	t.Run("conversion", func(t *testing.T) {
@@ -40,12 +36,12 @@ service:
 		assert.NoError(t, err)
 
 		assert.Equal(t, partial.Hash, partial2.Hash)
-		assert.ElementsMatch(t, mapKeys(partial.Receivers), []string{"foo"})
-		assert.ElementsMatch(t, mapKeys(partial.Processors), []string{"bar"})
-		assert.ElementsMatch(t, mapKeys(partial.Exporters), []string{"baz"})
-		assert.ElementsMatch(t, mapKeys(partial.Connectors), []string{"qux"})
-		assert.ElementsMatch(t, mapKeys(partial.Extensions), []string{"health"})
-		assert.ElementsMatch(t, mapKeys(partial.Service.Pipelines), []string{"logs", "metrics", "traces"})
+		assert.ElementsMatch(t, slices.Collect(maps.Keys(partial.Receivers)), []string{"foo"})
+		assert.ElementsMatch(t, slices.Collect(maps.Keys(partial.Processors)), []string{"bar"})
+		assert.ElementsMatch(t, slices.Collect(maps.Keys(partial.Exporters)), []string{"baz"})
+		assert.ElementsMatch(t, slices.Collect(maps.Keys(partial.Connectors)), []string{"qux"})
+		assert.ElementsMatch(t, slices.Collect(maps.Keys(partial.Extensions)), []string{"health"})
+		assert.ElementsMatch(t, slices.Collect(maps.Keys(partial.Service.Pipelines)), []string{"logs", "metrics", "traces"})
 	})
 
 	t.Run("invalid IDs", func(t *testing.T) {
@@ -61,42 +57,38 @@ service:
 	})
 }
 
-func mustPartial(t *testing.T, config string) otelconfig.Partial {
-	t.Helper()
-	partial, err := otelconfig.ConfigBytesToPartial([]byte(config))
-	require.NoError(t, err)
-	return partial
-}
-
 func TestMergePartial(t *testing.T) {
 	t.Parallel()
 	t.Run("disjoint", func(t *testing.T) {
-		merged := otelconfig.MergePartial(
-			mustPartial(t, "receivers: {foo: }\nextensions: {health: }"),
-			mustPartial(t, "receivers: {bar: }\nprocessors: {batch: }"),
-		)
-		assert.ElementsMatch(t, []string{"foo", "bar"}, mapKeys(merged.Receivers))
-		assert.ElementsMatch(t, []string{"batch"}, mapKeys(merged.Processors))
-		assert.ElementsMatch(t, []string{"health"}, mapKeys(merged.Extensions))
+		a, err := otelconfig.ConfigBytesToPartial([]byte("receivers: {foo: }\nextensions: {health: }"))
+		require.NoError(t, err)
+		b, err := otelconfig.ConfigBytesToPartial([]byte("receivers: {bar: }\nprocessors: {batch: }"))
+		require.NoError(t, err)
+		merged := otelconfig.MergePartial(a, b)
+		assert.ElementsMatch(t, []string{"foo", "bar"}, slices.Collect(maps.Keys(merged.Receivers)))
+		assert.ElementsMatch(t, []string{"batch"}, slices.Collect(maps.Keys(merged.Processors)))
+		assert.ElementsMatch(t, []string{"health"}, slices.Collect(maps.Keys(merged.Extensions)))
 	})
 
 	t.Run("collisions are suffixed and pipelines follow the rename", func(t *testing.T) {
-		a := mustPartial(t, `
+		a, err := otelconfig.ConfigBytesToPartial([]byte(`
 receivers: {foo/A: {v: 1}}
 processors: {bar: {v: 1}}
 exporters: {baz: {v: 1}}
 service:
   pipelines:
     logs: {receivers: [foo/A], processors: [bar], exporters: [baz]}
-`)
-		b := mustPartial(t, `
+`))
+		require.NoError(t, err)
+		b, err := otelconfig.ConfigBytesToPartial([]byte(`
 receivers: {foo/A: {v: 2}}
 processors: {bar: {v: 2}, other: {v: 2}}
 exporters: {baz: {v: 2}}
 service:
   pipelines:
     logs: {receivers: [foo/A], processors: [other, bar], exporters: [baz]}
-`)
+`))
+		require.NoError(t, err)
 		sha := b.Hash[:8]
 		v1, v2 := map[string]any{"v": 1}, map[string]any{"v": 2}
 
@@ -121,30 +113,33 @@ service:
 	})
 
 	t.Run("connector colliding with an exporter", func(t *testing.T) {
-		a := mustPartial(t, "exporters: {foo: }")
-		b := mustPartial(t, `
+		a, err := otelconfig.ConfigBytesToPartial([]byte("exporters: {foo: }"))
+		require.NoError(t, err)
+		b, err := otelconfig.ConfigBytesToPartial([]byte(`
 connectors: {foo: }
 service:
   pipelines:
     traces: {exporters: [foo]}
     metrics: {receivers: [foo]}
-`)
+`))
+		require.NoError(t, err)
 		renamed := "foo/" + b.Hash[:8]
 		merged := otelconfig.MergePartial(a, b)
-		assert.ElementsMatch(t, []string{"foo"}, mapKeys(merged.Exporters))
-		assert.ElementsMatch(t, []string{renamed}, mapKeys(merged.Connectors))
+		assert.ElementsMatch(t, []string{"foo"}, slices.Collect(maps.Keys(merged.Exporters)))
+		assert.ElementsMatch(t, []string{renamed}, slices.Collect(maps.Keys(merged.Connectors)))
 		assert.Equal(t, []any{renamed}, merged.Service.Pipelines["traces"]["exporters"])
 		assert.Equal(t, []any{renamed}, merged.Service.Pipelines["metrics"]["receivers"])
 	})
 
 	t.Run("references to renamed extensions and pipelines", func(t *testing.T) {
-		a := mustPartial(t, `
+		a, err := otelconfig.ConfigBytesToPartial([]byte(`
 extensions: {auth: , store/A: }
 service:
   extensions: [auth, store/A]
   pipelines: {logs: , logs/A: }
-`)
-		b := mustPartial(t, `
+`))
+		require.NoError(t, err)
+		b, err := otelconfig.ConfigBytesToPartial([]byte(`
 exporters:
   foo:
     auth: {authenticator: auth}
@@ -163,7 +158,8 @@ extensions:
 service:
   extensions: [setter, auth, store/A]
   pipelines: {logs: , logs/A: , logs/B: }
-`)
+`))
+		require.NoError(t, err)
 		sha := b.Hash[:8]
 		auth, store := "auth/"+sha, "store/A-"+sha
 		logs, logsA := "logs/"+sha, "logs/A-"+sha
@@ -189,11 +185,12 @@ service:
 			"headers": []any{map[string]any{"additional_auth": auth}},
 		}, merged.Extensions["setter"])
 		assert.Equal(t, []string{"auth", "store/A", "setter", auth, store}, merged.Service.Extensions)
-		assert.ElementsMatch(t, []string{"logs", "logs/A", logs, logsA, "logs/B"}, mapKeys(merged.Service.Pipelines))
+		assert.ElementsMatch(t, []string{"logs", "logs/A", logs, logsA, "logs/B"}, slices.Collect(maps.Keys(merged.Service.Pipelines)))
 	})
 
 	t.Run("identical configs are merged once", func(t *testing.T) {
-		a := mustPartial(t, "receivers: {foo: }")
+		a, err := otelconfig.ConfigBytesToPartial([]byte("receivers: {foo: }"))
+		require.NoError(t, err)
 		assert.Equal(t, otelconfig.MergePartial(a), otelconfig.MergePartial(a, a))
 	})
 }

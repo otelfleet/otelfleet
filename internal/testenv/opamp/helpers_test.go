@@ -6,9 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
-	"github.com/google/uuid"
-	"github.com/open-telemetry/opamp-go/client/types"
 	"github.com/open-telemetry/opamp-go/protobufs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,7 +13,6 @@ import (
 	"github.com/otelfleet/otelfleet/internal/testenv"
 	"github.com/otelfleet/otelfleet/internal/testenv/opamp"
 	deploymentv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
-	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1/v1alpha1connect"
 	opampsvc "github.com/otelfleet/otelfleet/pkg/services/opamp"
 )
 
@@ -40,10 +36,6 @@ func StartClient(t *testing.T, env *testenv.Environment, cfg *opamp.Configuratio
 	return c
 }
 
-func newInstanceUID() types.InstanceUid {
-	return types.InstanceUid(uuid.New())
-}
-
 func description(serviceName string) *protobufs.AgentDescription {
 	return &protobufs.AgentDescription{
 		IdentifyingAttributes: []*protobufs.KeyValue{
@@ -53,14 +45,6 @@ func description(serviceName string) *protobufs.AgentDescription {
 			},
 		},
 	}
-}
-
-func connState(t *testing.T, c *assert.CollectT, collectors v1alpha1connect.CollectorServiceClient, id string) deploymentv1alpha1.CollectorState {
-	resp, err := collectors.Status(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorStatusRequest{
-		CollectorId: id,
-	}))
-	require.NoError(c, err)
-	return resp.Msg.GetStatus().GetConnStatus().GetState()
 }
 
 func collectorIDs(resp *deploymentv1alpha1.ListCollectorsResponse) []string {

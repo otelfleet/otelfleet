@@ -5,61 +5,25 @@ import (
 	"testing"
 
 	"github.com/golang/protobuf/ptypes/wrappers"
-	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/testing/protocmp"
 	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
-	otelbbolt "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/bbolt"
-	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
+	"github.com/otelfleet/otelfleet/pkg/testutil/prototestutil"
+	"github.com/otelfleet/otelfleet/pkg/testutil/storagetestutil"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
+	"github.com/otelfleet/otelfleet/pkg/util/protoutil"
 )
-
-// newSchema wires a StorageSchemaProto on top of a real (in-memory) KV, so the
-// tests observe end-to-end behaviour rather than a hand-rolled fake.
-func newSchema(t *testing.T) *basekv.StorageProtoObject {
-	t.Helper()
-	db, err := otelbbolt.Open(t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	kv := otelbbolt.NewKVBroker(db).KeyValue("test")
-	return basekv.NewTypeURLStore(kv)
-}
-
-func mustAny(t *testing.T, msg proto.Message) (string, *anypb.Any) {
-	t.Helper()
-	packed, err := anypb.New(msg)
-	require.NoError(t, err)
-	return packed.GetTypeUrl(), packed
-}
-
-func mustAnyNoType(t *testing.T, msg proto.Message) *anypb.Any {
-	t.Helper()
-	packed, err := anypb.New(msg)
-	require.NoError(t, err)
-	return packed
-}
-
-func anyDiff(want, got *anypb.Any) string {
-	return cmp.Diff(want, got, protocmp.Transform())
-}
-
-func putAny(ctx context.Context, t *testing.T, s *basekv.StorageProtoObject, typeURL, key string, obj *anypb.Any) {
-	t.Helper()
-	_, err := s.Put(ctx, typeURL, key, 0, obj)
-	require.NoError(t, err)
-}
 
 func TestRevision_UnconditionalPutIncrements(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	s := newSchema(t)
-	typeURL, a1 := mustAny(t, wrapperspb.String("one"))
-	_, a2 := mustAny(t, wrapperspb.String("two"))
+	s := storagetestutil.NewTypeURLStore(t, "test")
+	a1 := prototestutil.MustAny(t, wrapperspb.String("one"))
+	typeURL := a1.GetTypeUrl()
+	a2 := prototestutil.MustAny(t, wrapperspb.String("two"))
 
 	first, err := s.Put(ctx, typeURL, "k", 0, a1)
 	require.NoError(t, err)
@@ -73,8 +37,9 @@ func TestRevision_UnconditionalPutIncrements(t *testing.T) {
 func TestRevision_CAS(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	typeURL, a1 := mustAny(t, wrapperspb.String("one"))
-	_, a2 := mustAny(t, wrapperspb.String("two"))
+	a1 := prototestutil.MustAny(t, wrapperspb.String("one"))
+	typeURL := a1.GetTypeUrl()
+	a2 := prototestutil.MustAny(t, wrapperspb.String("two"))
 
 	type step struct {
 		revision uint64
@@ -124,7 +89,7 @@ func TestRevision_CAS(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			s := newSchema(t)
+			s := storagetestutil.NewTypeURLStore(t, "test")
 			for i, st := range c.steps {
 				payload := a1
 				if i%2 == 1 {
@@ -146,14 +111,15 @@ func TestRevision_CAS(t *testing.T) {
 func TestRevision_NoOpUpdateKeepsRevision(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	s := newSchema(t)
-	typeURL, a := mustAny(t, wrapperspb.String("same"))
+	s := storagetestutil.NewTypeURLStore(t, "test")
+	a := prototestutil.MustAny(t, wrapperspb.String("same"))
+	typeURL := a.GetTypeUrl()
 
 	first, err := s.Put(ctx, typeURL, "k", 0, a)
 	require.NoError(t, err)
 	require.Equal(t, uint64(1), first.GetRevision())
 
-	_, sameContent := mustAny(t, wrapperspb.String("same"))
+	sameContent := prototestutil.MustAny(t, wrapperspb.String("same"))
 	second, err := s.Put(ctx, typeURL, "k", 0, sameContent)
 	require.NoError(t, err)
 	assert.Equal(t, uint64(1), second.GetRevision())
@@ -163,9 +129,10 @@ func TestRevision_NoOpUpdateKeepsRevision(t *testing.T) {
 func TestRevision_GetByRevision(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	s := newSchema(t)
-	typeURL, a1 := mustAny(t, wrapperspb.String("one"))
-	_, a2 := mustAny(t, wrapperspb.String("two"))
+	s := storagetestutil.NewTypeURLStore(t, "test")
+	a1 := prototestutil.MustAny(t, wrapperspb.String("one"))
+	typeURL := a1.GetTypeUrl()
+	a2 := prototestutil.MustAny(t, wrapperspb.String("two"))
 
 	_, err := s.Put(ctx, typeURL, "k", 0, a1)
 	require.NoError(t, err)
@@ -174,19 +141,20 @@ func TestRevision_GetByRevision(t *testing.T) {
 
 	old, err := s.GetRevision(ctx, typeURL, "k", 1)
 	require.NoError(t, err)
-	assert.Empty(t, anyDiff(a1, old.GetObj()))
+	assert.Empty(t, prototestutil.Diff(a1, old.GetObj()))
 
 	latest, err := s.Get(ctx, typeURL, "k")
 	require.NoError(t, err)
-	assert.Empty(t, anyDiff(a2, latest.GetObj()))
+	assert.Empty(t, prototestutil.Diff(a2, latest.GetObj()))
 	assert.Equal(t, uint64(2), latest.GetRevision())
 }
 
 func TestRevision_DeleteThenRecreateIsMonotonic(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	s := newSchema(t)
-	typeURL, a := mustAny(t, wrapperspb.String("v"))
+	s := storagetestutil.NewTypeURLStore(t, "test")
+	a := prototestutil.MustAny(t, wrapperspb.String("v"))
+	typeURL := a.GetTypeUrl()
 
 	_, err := s.Put(ctx, typeURL, "k", 0, a)
 	require.NoError(t, err)
@@ -202,7 +170,7 @@ func TestRevision_DeleteThenRecreateIsMonotonic(t *testing.T) {
 
 func TestRevision_History(t *testing.T) {
 	t.Parallel()
-	s := newSchema(t)
+	s := storagetestutil.NewTypeURLStore(t, "test")
 	type testcase struct {
 		limit    uint64
 		offset   uint64
@@ -210,32 +178,29 @@ func TestRevision_History(t *testing.T) {
 	}
 	ctx := t.Context()
 	for i := range 50 {
-		typeURL, v := mustAny(t, &wrappers.Int64Value{
+		v := prototestutil.MustAny(t, &wrappers.Int64Value{
 			Value: int64(i),
 		})
+		typeURL := v.GetTypeUrl()
 		_, err := s.Put(ctx, typeURL, "foo", 0, v)
 		require.NoError(t, err)
-	}
-
-	val := func(i int64) *anypb.Any {
-		return mustAnyNoType(t, &wrappers.Int64Value{Value: i})
 	}
 
 	tcs := []testcase{
 		{
 			limit:    5,
 			offset:   0,
-			expected: []*anypb.Any{val(49), val(48), val(47), val(46), val(45)},
+			expected: []*anypb.Any{prototestutil.MustAny(t, wrapperspb.Int64(49)), prototestutil.MustAny(t, wrapperspb.Int64(48)), prototestutil.MustAny(t, wrapperspb.Int64(47)), prototestutil.MustAny(t, wrapperspb.Int64(46)), prototestutil.MustAny(t, wrapperspb.Int64(45))},
 		},
 		{
 			limit:    5,
 			offset:   5,
-			expected: []*anypb.Any{val(44), val(43), val(42), val(41), val(40)},
+			expected: []*anypb.Any{prototestutil.MustAny(t, wrapperspb.Int64(44)), prototestutil.MustAny(t, wrapperspb.Int64(43)), prototestutil.MustAny(t, wrapperspb.Int64(42)), prototestutil.MustAny(t, wrapperspb.Int64(41)), prototestutil.MustAny(t, wrapperspb.Int64(40))},
 		},
 		{
 			limit:    0,
 			offset:   49,
-			expected: []*anypb.Any{val(0)},
+			expected: []*anypb.Any{prototestutil.MustAny(t, wrapperspb.Int64(0))},
 		},
 		{
 			limit:    0,
@@ -243,7 +208,7 @@ func TestRevision_History(t *testing.T) {
 			expected: []*anypb.Any{},
 		},
 	}
-	typeURL, _ := mustAny(t, &wrappers.Int64Value{
+	typeURL := protoutil.GetTypeURL(&wrappers.Int64Value{
 		Value: int64(0),
 	})
 	for _, tc := range tcs {
@@ -253,6 +218,6 @@ func TestRevision_History(t *testing.T) {
 		for i, obj := range resp.Objs {
 			got[i] = obj.GetObj()
 		}
-		assert.Empty(t, cmp.Diff(tc.expected, got, protocmp.Transform()))
+		assert.Empty(t, prototestutil.Diff(tc.expected, got))
 	}
 }

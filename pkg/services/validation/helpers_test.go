@@ -10,16 +10,14 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/grafana/dskit/services"
 	"github.com/stretchr/testify/require"
 	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
-	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	metricspb "go.opentelemetry.io/proto/otlp/metrics/v1"
-	resourcepb "go.opentelemetry.io/proto/otlp/resource/v1"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/otelfleet/otelfleet/pkg/api/validation/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/config"
+	"github.com/otelfleet/otelfleet/pkg/testutil/otlptestutil"
 	"github.com/otelfleet/otelfleet/pkg/weaver"
 )
 
@@ -126,29 +124,13 @@ func newService(t *testing.T, open OpenChecker) *Service {
 	return svc
 }
 
-func startService(t *testing.T, svc *Service) {
-	t.Helper()
-	require.NoError(t, services.StartAndAwaitRunning(context.Background(), svc))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc)) })
-}
-
 func metricsExport(t *testing.T, service string, metrics ...string) []byte {
 	t.Helper()
-	rm := &metricspb.ResourceMetrics{
-		Resource: &resourcepb.Resource{Attributes: []*commonpb.KeyValue{{
-			Key:   attrServiceName,
-			Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_StringValue{StringValue: service}},
-		}}},
-		ScopeMetrics: []*metricspb.ScopeMetrics{{}},
-	}
+	var gauges []*metricspb.Metric
 	for _, name := range metrics {
-		rm.ScopeMetrics[0].Metrics = append(rm.ScopeMetrics[0].Metrics, &metricspb.Metric{
-			Name: name,
-			Unit: "s",
-			Data: &metricspb.Metric_Gauge{Gauge: &metricspb.Gauge{DataPoints: []*metricspb.NumberDataPoint{{}}}},
-		})
+		gauges = append(gauges, otlptestutil.Gauge(name, "s", nil))
 	}
-	body, err := proto.Marshal(&colmetricspb.ExportMetricsServiceRequest{ResourceMetrics: []*metricspb.ResourceMetrics{rm}})
+	body, err := proto.Marshal(otlptestutil.MetricsRequest(otlptestutil.ResourceMetrics(service, gauges...)))
 	require.NoError(t, err)
 	return body
 }
@@ -219,11 +201,4 @@ func listFindings(t *testing.T, svc *Service) []findingView {
 		})
 	}
 	return out
-}
-
-func getStatus(t *testing.T, svc *Service) *v1alpha1.ValidationStatus {
-	t.Helper()
-	resp, err := svc.GetStatus(context.Background(), connect.NewRequest(&v1alpha1.GetStatusRequest{}))
-	require.NoError(t, err)
-	return resp.Msg.GetStatus()
 }

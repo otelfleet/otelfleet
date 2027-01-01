@@ -10,6 +10,8 @@ import (
 	"testing/synctest"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/otelfleet/otelfleet/pkg/testutil/otlptestutil"
 )
 
 type fakeCheck struct {
@@ -35,7 +37,7 @@ func newTestCLI(fake *fakeCheck) *CLI {
 }
 
 func checkFoo(ctx context.Context, c *CLI) error {
-	_, err := c.Check(ctx, request(resourceMetrics("foo", gauge("bar", "s", attrs()))))
+	_, err := c.Check(ctx, otlptestutil.MetricsRequest(otlptestutil.ResourceMetrics("foo", otlptestutil.Gauge("bar", "s", nil))))
 	return err
 }
 
@@ -47,7 +49,7 @@ func TestChildEnv(t *testing.T) {
 
 func TestCLICheck(t *testing.T) {
 	t.Parallel()
-	req := request(resourceMetrics("foo", gauge("bar", "s", attrs())))
+	req := otlptestutil.MetricsRequest(otlptestutil.ResourceMetrics("foo", otlptestutil.Gauge("bar", "s", nil)))
 
 	t.Run("returns findings", func(t *testing.T) {
 		findings := []Finding{{ID: "foo"}, {ID: "bar"}}
@@ -63,7 +65,7 @@ func TestCLICheck(t *testing.T) {
 
 	t.Run("request without metrics is not checked", func(t *testing.T) {
 		fake := &fakeCheck{}
-		got, err := newTestCLI(fake).Check(t.Context(), request())
+		got, err := newTestCLI(fake).Check(t.Context(), otlptestutil.MetricsRequest())
 		assert.NoError(t, err)
 		assert.Empty(t, got)
 		assert.Zero(t, fake.calls.Load())
