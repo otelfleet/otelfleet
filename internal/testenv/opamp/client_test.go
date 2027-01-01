@@ -61,15 +61,15 @@ func TestClient(t *testing.T) {
 			resp, err := collectors.ListCollectors(t.Context(), connect.NewRequest(&deploymentv1alpha1.ListCollectorsRequest{}))
 			require.NoError(c, err)
 			assert.Contains(c, collectorIDs(resp.Msg), agent.ID())
-		}, waitFor, tick)
 
-		resp, err := collectors.GetCollector(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorRequest{
-			CollectorId: agent.ID(),
-		}))
-		require.NoError(t, err)
-		assert.Equal(t, agent.ID(), resp.Msg.GetCollector().GetId())
-		assert.NotEmpty(t, resp.Msg.GetCollector().GetFriendlyName())
-		assert.Equal(t, map[string]string{"service.name": "foo"}, stringAttributes(resp.Msg.GetCollector().GetIdentifyingAttributes()))
+			collector, err := collectors.GetCollector(t.Context(), connect.NewRequest(&deploymentv1alpha1.GetCollectorRequest{
+				CollectorId: agent.ID(),
+			}))
+			require.NoError(c, err)
+			assert.Equal(c, agent.ID(), collector.Msg.GetCollector().GetId())
+			assert.NotEmpty(c, collector.Msg.GetCollector().GetFriendlyName())
+			assert.Equal(c, map[string]string{"service.name": "foo"}, stringAttributes(collector.Msg.GetCollector().GetIdentifyingAttributes()))
+		}, waitFor, tick)
 	})
 
 	t.Run("reports connection state", func(t *testing.T) {

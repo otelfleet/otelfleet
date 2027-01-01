@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cockroachdb/pebble/v2"
-	"github.com/cockroachdb/pebble/v2/vfs"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/gorilla/mux"
 	"github.com/grafana/dskit/services"
@@ -29,7 +27,7 @@ import (
 	"github.com/otelfleet/otelfleet/pkg/auth/session"
 	"github.com/otelfleet/otelfleet/pkg/config"
 	otelfleetsvc "github.com/otelfleet/otelfleet/pkg/services"
-	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
+	otelbbolt "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/bbolt"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
 	"github.com/otelfleet/otelfleet/pkg/util/serviceutil"
@@ -121,10 +119,10 @@ var gatewayURL = &url.URL{Scheme: "https", Host: gatewayHost}
 
 func newSchema(t *testing.T) object.TypeURLStore {
 	t.Helper()
-	db, err := pebble.Open("", &pebble.Options{FS: vfs.NewMem()})
+	db, err := otelbbolt.Open(t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	return basekv.NewTypeURLStore(otelpebble.NewKVBroker(db).KeyValue("test"))
+	return basekv.NewTypeURLStore(otelbbolt.NewKVBroker(db).KeyValue("test"))
 }
 
 func newTokenStore(t *testing.T) object.KeyValue[*bootstrapv1alpha1.BootstrapToken] {

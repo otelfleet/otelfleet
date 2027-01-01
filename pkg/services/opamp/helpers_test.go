@@ -4,24 +4,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cockroachdb/pebble/v2"
-	"github.com/cockroachdb/pebble/v2/vfs"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/otelfleet/otelfleet/pkg/api/deployment/v1alpha1"
 	"github.com/otelfleet/otelfleet/pkg/deployment"
-	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
+	otelbbolt "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/bbolt"
 	"github.com/otelfleet/otelfleet/pkg/storage/object"
 	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
 )
 
 func newTestStore(t *testing.T) object.TypeURLStore {
 	t.Helper()
-	db, err := pebble.Open("", &pebble.Options{FS: vfs.NewMem()})
+	db, err := otelbbolt.Open(t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	kv := otelpebble.NewKVBroker(db).KeyValue("test")
+	kv := otelbbolt.NewKVBroker(db).KeyValue("test")
 	return basekv.NewTypeURLStore(kv)
 }
 

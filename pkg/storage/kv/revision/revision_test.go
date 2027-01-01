@@ -4,8 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cockroachdb/pebble/v2"
-	"github.com/cockroachdb/pebble/v2/vfs"
 	"github.com/golang/protobuf/ptypes/wrappers"
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
@@ -16,7 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
-	otelpebble "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/pebble"
+	otelbbolt "github.com/otelfleet/otelfleet/pkg/storage/kv/driver/bbolt"
 	"github.com/otelfleet/otelfleet/pkg/storage/object/driver/basekv"
 	"github.com/otelfleet/otelfleet/pkg/util/grpcutil"
 )
@@ -25,10 +23,10 @@ import (
 // tests observe end-to-end behaviour rather than a hand-rolled fake.
 func newSchema(t *testing.T) *basekv.StorageProtoObject {
 	t.Helper()
-	db, err := pebble.Open("", &pebble.Options{FS: vfs.NewMem()})
+	db, err := otelbbolt.Open(t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	kv := otelpebble.NewKVBroker(db).KeyValue("test")
+	kv := otelbbolt.NewKVBroker(db).KeyValue("test")
 	return basekv.NewTypeURLStore(kv)
 }
 
