@@ -123,30 +123,60 @@ func TestMoveStorageToRunDir(t *testing.T) {
 func TestSetPluginDefaults(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name    string
-		storage *config.StorageConfig
-		want    *config.StorageConfig
+		name string
+		cfg  *config.Config
+		want *config.Config
 	}{
 		{
-			name: "empty plugins are filled and set ones are kept",
-			storage: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
-				Metrics: &config.StorageConfigPlugin{},
-				Logs:    &config.StorageConfigPlugin{Plugin: "/foo/plugin"},
-			}},
-			want: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
-				Metrics: &config.StorageConfigPlugin{Plugin: "/plugins/plugin_metrics"},
-				Logs:    &config.StorageConfigPlugin{Plugin: "/foo/plugin"},
-			}},
+			name: "empty plugins are filled",
+			cfg: &config.Config{
+				StorageConfig: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
+					Metrics: &config.StorageConfigPlugin{},
+				}},
+				Validation: &config.ValidationConfig{},
+			},
+			want: &config.Config{
+				StorageConfig: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
+					Metrics: &config.StorageConfigPlugin{Plugin: "/plugins/plugin_metrics"},
+				}},
+				Validation: &config.ValidationConfig{Plugin: "/plugins/plugin_weaver"},
+			},
 		},
 		{
-			name:    "no embedded storage",
-			storage: &config.StorageConfig{File: &config.StorageConfigFilesystem{Path: "foo"}},
-			want:    &config.StorageConfig{File: &config.StorageConfigFilesystem{Path: "foo"}},
+			name: "set plugins are kept",
+			cfg: &config.Config{
+				StorageConfig: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
+					Logs: &config.StorageConfigPlugin{Plugin: "/foo/plugin"},
+				}},
+				Validation: &config.ValidationConfig{Plugin: "/bar/plugin"},
+			},
+			want: &config.Config{
+				StorageConfig: &config.StorageConfig{Embedded: &config.StorageConfigEmbedded{
+					Logs: &config.StorageConfigPlugin{Plugin: "/foo/plugin"},
+				}},
+				Validation: &config.ValidationConfig{Plugin: "/bar/plugin"},
+			},
+		},
+		{
+			name: "validation without embedded storage",
+			cfg: &config.Config{
+				StorageConfig: &config.StorageConfig{},
+				Validation:    &config.ValidationConfig{},
+			},
+			want: &config.Config{
+				StorageConfig: &config.StorageConfig{},
+				Validation:    &config.ValidationConfig{Plugin: "/plugins/plugin_weaver"},
+			},
+		},
+		{
+			name: "disabled plugins stay disabled",
+			cfg:  &config.Config{StorageConfig: &config.StorageConfig{}},
+			want: &config.Config{StorageConfig: &config.StorageConfig{}},
 		},
 	} {
-		setPluginDefaults(tc.storage, "/plugins")
+		setPluginDefaults(tc.cfg, "/plugins")
 
-		assert.Equal(t, tc.want, tc.storage, tc.name)
+		assert.Equal(t, tc.want, tc.cfg, tc.name)
 	}
 }
 

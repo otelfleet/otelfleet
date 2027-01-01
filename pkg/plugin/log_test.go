@@ -21,6 +21,11 @@ func TestLogWriter(t *testing.T) {
 			want:   []string{"level=WARN", `msg="disk low"`, "caller=lib/x.go:1", "time=2026-01-02T03:04:05.000Z"},
 		},
 		{
+			name:   "slog json",
+			writes: []string{`{"time":"2026-01-02T03:04:05Z","level":"INFO","msg":"foo","stderr":"loading registry"}` + "\n"},
+			want:   []string{"time=2026-01-02T03:04:05.000Z level=INFO msg=foo stderr=\"loading registry\"\n"},
+		},
+		{
 			name:   "hclog json",
 			writes: []string{`{"@level":"error","@message":"plugin failed","@timestamp":"2026-01-02T03:04:05.000Z"}` + "\n"},
 			want:   []string{"level=ERROR", `msg="plugin failed"`},
@@ -38,7 +43,7 @@ func TestLogWriter(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			w := newLogWriter(slog.New(slog.NewTextHandler(&out, nil)))
+			w := newLogWriter(slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug})))
 			for _, chunk := range tc.writes {
 				_, err := w.Write([]byte(chunk))
 				assert.NoError(t, err)

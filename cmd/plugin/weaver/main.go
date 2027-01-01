@@ -1,49 +1,79 @@
 //go:build linux || darwin
 
-// Command plugin_weaver execs the embedded weaver binary with its arguments.
+// Command plugin_weaver runs the embedded weaver binary as an otelfleet plugin.
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"errors"
-	"fmt"
+	"io"
 	"io/fs"
+	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
-	"syscall"
+
+	pluginv1alpha1 "github.com/otelfleet/otelfleet/pkg/api/plugin/v1alpha1"
+	"github.com/otelfleet/otelfleet/pkg/plugin/serve"
+	"github.com/otelfleet/otelfleet/pkg/weaver"
+	"github.com/otelfleet/otelfleet/pkg/weaver/registry"
 )
 
 //go:embed all:dist
 var dist embed.FS
 
-func main() {
-	bin, err := dist.ReadFile("dist/weaver")
-	if errors.Is(err, fs.ErrNotExist) {
-		fmt.Fprintln(os.Stderr, "plugin_weaver built without weaver; run make build-plugin-weaver")
-		os.Exit(1)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "plugin_weaver:", err)
-		os.Exit(1)
-	}
-	target, err := extract(bin)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "plugin_weaver:", err)
-		os.Exit(1)
-	}
-	err = syscall.Exec(target, append([]string{"weaver"}, os.Args[1:]...), os.Environ()) //nolint:gosec // target is the embedded binary
-	fmt.Fprintln(os.Stderr, "plugin_weaver:", err)
-	os.Exit(1)
+type weaverPlugin struct {
+	logger *slog.Logger
+	cli    *weaver.CLI
 }
 
-// extract writes bin under the user cache dir, keyed by its sha256, unless it is already there.
-func extract(bin []byte) (string, error) {
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
+func (p *weaverPlugin) Start(req *pluginv1alpha1.StartRequest) (http.Handler, string, error) {
+	bin, err := dist.ReadFile("dist/weaver")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, "", errors.New("plugin_weaver built without weaver; run make build-plugins")
 	}
+	if err != nil {
+		return nil, "", err
+	}
+	// weaver runs with a different working directory
+	dataPath, err := filepath.Abs(req.GetDataPath())
+	if err != nil {
+		return nil, "", err
+	}
+	target, err := extract(bin, filepath.Join(dataPath, ".cache"))
+	if err != nil {
+		return nil, "", err
+	}
+	reg, err := registry.Resolve(registry.Builtin, dataPath)
+	if err != nil {
+		return nil, "", err
+	}
+	ctx := context.Background()
+	p.cli, err = weaver.NewCLI(ctx, weaver.CLIOptions{
+		Binary:   target,
+		Registry: reg,
+		CacheDir: dataPath,
+		Logger:   p.logger,
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	version, err := p.cli.Version(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	return weaver.NewHandler(p.cli.Check), version, nil
+}
+
+func (p *weaverPlugin) Stop() error {
+	return p.cli.Close(context.Background())
+}
+
+// extract writes bin under cache, keyed by its sha256, unless it is already there.
+func extract(bin []byte, cache string) (string, error) {
 	sum := sha256.Sum256(bin)
 	dir := filepath.Join(cache, "otelfleet-weaver", hex.EncodeToString(sum[:]))
 	target := filepath.Join(dir, "weaver")
@@ -70,4 +100,14 @@ func extract(bin []byte) (string, error) {
 		return "", err
 	}
 	return target, os.Rename(f.Name(), target)
+}
+
+// newLogger writes the JSON lines the host decodes; the host applies its own level.
+func newLogger(w io.Writer) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug}))
+}
+
+func main() {
+	// go-plugin replaces os.Stderr inside Serve
+	serve.Serve(&weaverPlugin{logger: newLogger(os.Stderr)})
 }

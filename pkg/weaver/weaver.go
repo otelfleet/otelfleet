@@ -7,7 +7,7 @@ import (
 	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 )
 
-// Findings for a request may arrive after CheckMetrics returns.
+// CheckMetrics reports every finding for a request before it returns.
 type Checker interface {
 	CheckMetrics(ctx context.Context, req *colmetricspb.ExportMetricsServiceRequest) error
 	Close(ctx context.Context) error

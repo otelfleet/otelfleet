@@ -350,8 +350,18 @@ func TestValidationConfig(t *testing.T) {
 		v := &config.ValidationConfig{}
 		v.Sanitize()
 		require.NoError(t, v.Validate())
-		assert.Equal(t, plugin, v.Plugin())
-		assert.True(t, filepath.IsAbs(v.Plugin()))
+		assert.Equal(t, plugin, v.Plugin)
+		assert.True(t, filepath.IsAbs(v.Plugin))
+	})
+
+	t.Run("explicit plugin path kept", func(t *testing.T) {
+		plugin := filepath.Join(t.TempDir(), "custom")
+		writePlugin(t, plugin, 0o755)
+		var cfg config.Config
+		require.NoError(t, yaml.Unmarshal([]byte("validation:\n  plugin: "+plugin+"\n"), &cfg))
+		cfg.Sanitize()
+		require.NoError(t, cfg.Validation.Validate())
+		assert.Equal(t, plugin, cfg.Validation.Plugin)
 	})
 
 	t.Run("missing plugin fails", func(t *testing.T) {

@@ -94,6 +94,7 @@ func TestClient(t *testing.T) {
 		c, err := openFake(t)
 		require.NoError(t, err)
 		require.NoError(t, c.Ping())
+		assert.Equal(t, "test", c.Version())
 
 		resp, err := post(c, "/echo", strings.NewReader("foo"))
 		require.NoError(t, err)
